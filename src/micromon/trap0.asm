@@ -22,6 +22,8 @@
 
 num_syscalls equ     (t0ct_end-trap0_call_table)/4
 
+ENOSYS  equ     -38                     ; See errno.h for the definitive list
+
 
         section .text,code
 
@@ -30,6 +32,8 @@ trap0_handler::
                                         ;  +8 bytes for exception frame
                                         ;  +4 bytes for RA
                                         ; =68 bytes total
+
+        clr.l   errno                   ; Clear errno
 
         move.l  68(sp),d0               ; arguments to the trap0 C function - system call number
         move.l  72(sp),d1               ; param 1
@@ -57,6 +61,7 @@ trap0_handler::
         bra     t0h_done
 
 t0h_bad_num
+        move.l  #ENOSYS,errno           ; Not implemented
         move.l  #-1,d0
 
 t0h_done

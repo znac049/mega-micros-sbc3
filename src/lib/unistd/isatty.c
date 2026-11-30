@@ -27,5 +27,5 @@ SOFTWARE.
 #include <errno.h>
 
 int isatty(int fd) {
-    return YES;
+    return syscall(BIOS_ISATTY, fd, 0, 0);
 }
