@@ -106,7 +106,34 @@ static void mode_string(mode_t mode, char *out) {
     out[10] = EOS;
 }
 
+/*
+ * A name as it's printed: characters that don't print (control characters,
+ * DEL and anything above 127) are shown as \xNN, and a backslash as \\, so
+ * a name with hidden characters in it can be seen, and typed (see rm).
+ */
+static const char *printable_name(const char *name, char *out, size_t size) {
+    size_t n = 0;
+
+    for (const unsigned char *p = (const unsigned char *)name; (*p != EOS) && (n + 5 < size); p++) {
+        if ((*p < ' ') || (*p >= 0x7f)) {
+            n += snprintf(&out[n], size - n, "\\x%02x", *p);
+        }
+        else if (*p == '\\') {
+            out[n++] = '\\';
+            out[n++] = '\\';
+        }
+        else {
+            out[n++] = *p;
+        }
+    }
+
+    out[n] = EOS;
+    return out;
+}
+
 static void print_entry(const dir_entry_t *e, int flags) {
+    char shown[(255 * 4) + 1];             // the longest name, all escaped
+    const char *name = printable_name(e->name, shown, sizeof(shown));
     char mode[11];
     char when[20];
     const char *suffix = "";
@@ -116,12 +143,12 @@ static void print_entry(const dir_entry_t *e, int flags) {
     }
 
     if (flags & DIR_BRIEF) {
-        printk("%s%s\n", e->name, suffix);
+        printk("%s%s\n", name, suffix);
         return;
     }
 
     if (!e->have_stat) {
-        printk("?????????? %3s %9s %16s  %s\n", "?", "?", "", e->name);
+        printk("?????????? %3s %9s %16s  %s\n", "?", "?", "", name);
         return;
     }
 
@@ -138,10 +165,10 @@ static void print_entry(const dir_entry_t *e, int flags) {
     }
 
     if (S_ISCHR(e->st.st_mode) || S_ISBLK(e->st.st_mode)) {
-        printk("%s %3d %9s %16s  %s\n", mode, (int)e->st.st_nlink, "", when, e->name);
+        printk("%s %3d %9s %16s  %s\n", mode, (int)e->st.st_nlink, "", when, name);
     }
     else {
-        printk("%s %3d %9ld %16s  %s%s\n", mode, (int)e->st.st_nlink, (long)e->st.st_size, when, e->name, suffix);
+        printk("%s %3d %9ld %16s  %s%s\n", mode, (int)e->st.st_nlink, (long)e->st.st_size, when, name, suffix);
     }
 }
 

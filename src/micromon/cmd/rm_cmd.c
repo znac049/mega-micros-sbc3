@@ -25,16 +25,186 @@ SOFTWARE.
 
 /*
  * rm, rmdir, mkdir and chmod: delete files and empty directories, make
- * directories, and set permissions.
+ * directories, and set permissions. rm understands wildcards.
  */
 
 #include <stddef.h>
 #include <string.h>
 #include <errno.h>
 #include <sys/stat.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <ctype.h>
+#include <dirent.h>
+#include <fnmatch.h>
 
 #include "micromon.h"
 
+/*
+ * Turn \xNN into the character it stands for, as dir shows characters
+ * that don't print, so a name with them in can be typed. With
+ * keep_escapes, other backslashes are left for fnmatch(); otherwise \\
+ * is a backslash.
+ */
+static void unescape(const char *in, char *out, size_t size, bool_t keep_escapes) {
+    size_t n = 0;
+
+    while ((*in != EOS) && (n + 1 < size)) {
+        if ((in[0] == '\\') && (in[1] == 'x') && isxdigit((unsigned char)in[2]) && isxdigit((unsigned char)in[3])) {
+            char hex[3] = { in[2], in[3], EOS };
+            char ch = (char)strtol(hex, NULL, 16);
+
+            // A wildcard character given this way means itself
+            if ((keep_escapes == YES) && (strchr("*?[]\\", ch) != NULL) && (n + 2 < size)) {
+                out[n++] = '\\';
+            }
+
+            out[n++] = ch;
+            in += 4;
+        }
+        else if ((in[0] == '\\') && (in[1] != EOS) && (keep_escapes == NO)) {
+            out[n++] = in[1];
+            in += 2;
+        }
+        else {
+            out[n++] = *in++;
+        }
+    }
+
+    out[n] = EOS;
+}
+
+// Has the name got *, ? or [ in it, not after a backslash?
+static bool_t has_wildcards(const char *s) {
+    for (; *s != EOS; s++) {
+        if ((*s == '\\') && (s[1] != EOS)) {
+            s++;
+        }
+        else if ((*s == '*') || (*s == '?') || (*s == '[')) {
+            return YES;
+        }
+    }
+
+    return NO;
+}
+
+/*
+ * Delete the files that match a pattern. Only the last part of the path
+ * can have wildcards in it: rm /cf0/src/x*.o, say. A name starting with '.'
+ * only matches a pattern that starts with one. Returns the number deleted,
+ * or NOT_OK.
+ */
+static int remove_matching(const char *arg) {
+    char pattern[PATH_MAX];
+    char dir[PATH_MAX];
+    char full[PATH_MAX];
+    const char *leaf;
+    char **names = NULL;
+    int count = 0;
+    int room = 0;
+    int removed = 0;
+    struct dirent *ent;
+    DIR *d;
+
+    unescape(arg, pattern, sizeof(pattern), YES);
+
+    leaf = strrchr(pattern, '/');
+    if (leaf == NULL) {
+        strcpy(dir, ".");
+        leaf = pattern;
+    }
+    else {
+        size_t len = leaf - pattern;
+
+        memcpy(dir, pattern, len);
+        dir[len] = EOS;
+        if (len == 0) {
+            strcpy(dir, "/");
+        }
+        leaf++;
+    }
+
+    d = opendir(dir);
+    if (d == NULL) {
+        printk("rm: %s: %s\n", dir, strerror(errno));
+        return NOT_OK;
+    }
+
+    // Find them all first: deleting while reading the directory isn't safe
+    while ((ent = readdir(d)) != NULL) {
+        if ((strcmp(ent->d_name, ".") == 0) || (strcmp(ent->d_name, "..") == 0) ||
+            (fnmatch(leaf, ent->d_name, FNM_PERIOD) != 0)) {
+            continue;
+        }
+
+        if (count == room) {
+            int new_room = (room == 0)?16:(room * 2);
+            char **bigger = realloc(names, new_room * sizeof(char *));
+
+            if (bigger == NULL) {
+                break;
+            }
+
+            names = bigger;
+            room = new_room;
+        }
+
+        names[count] = strdup(ent->d_name);
+        if (names[count] == NULL) {
+            break;
+        }
+
+        count++;
+    }
+
+    closedir(d);
+
+    if (count == 0) {
+        free(names);
+        printk("rm: %s: no match\n", arg);
+        errno = ENOENT;
+        return NOT_OK;
+    }
+
+    for (int i=0; i<count; i++) {
+        char shown[PATH_MAX];
+
+        snprintf(full, sizeof(full), (strcmp(dir, "/") == 0)?"/%s":"%s/%s",
+                 (strcmp(dir, "/") == 0)?names[i]:dir, names[i]);
+
+        if (bios_unlink(full) == OK) {
+            removed++;
+        }
+        else {
+            // Show any hidden characters, as dir does
+            size_t n = 0;
+
+            for (const unsigned char *p = (const unsigned char *)names[i]; (*p != EOS) && (n + 5 < sizeof(shown)); p++) {
+                if ((*p < ' ') || (*p >= 0x7f)) {
+                    n += snprintf(&shown[n], sizeof(shown) - n, "\\x%02x", *p);
+                }
+                else {
+                    shown[n++] = *p;
+                }
+            }
+            shown[n] = EOS;
+
+            printk("rm: %s: %s\n", shown, strerror(errno));
+        }
+
+        free(names[i]);
+    }
+
+    free(names);
+
+    return (removed == count)?removed:NOT_OK;
+}
+
+/*
+ * rm <file> ...: a name can have wildcards in its last part (*, ? and
+ * [...], as in a Unix shell), and \xNN for a character that doesn't
+ * print, as dir shows it.
+ */
 void handle_rm_command(int argc, char *argv[]) {
     if (argc < 2) {
         command_failed();
@@ -43,7 +213,19 @@ void handle_rm_command(int argc, char *argv[]) {
     }
 
     for (int i=1; i<argc; i++) {
-        if (bios_unlink(argv[i]) != OK) {
+        char name[PATH_MAX];
+
+        if (has_wildcards(argv[i]) == YES) {
+            if (remove_matching(argv[i]) == NOT_OK) {
+                command_failed();
+            }
+
+            continue;
+        }
+
+        unescape(argv[i], name, sizeof(name), NO);
+
+        if (bios_unlink(name) != OK) {
             command_failed();
             printk("rm: %s: %s\n", argv[i], strerror(errno));
         }

@@ -23,13 +23,14 @@ SOFTWARE.
 */
 
 #include <ctype.h>
-#include <machine.h>
 #include <extras.h>
+
+#include "micromon.h"
 
 int measure_cpu_clock(void) {
     uint32_t pre_start = ticks() + 2;
     uint32_t end_tick = pre_start + 100;
-    uint32_t count = 0;
+    volatile uint32_t count = 0;
 
     while (pre_start != ticks()) {
         ;
@@ -39,7 +40,7 @@ int measure_cpu_clock(void) {
         count++;
     }
 
-    // printf("Clock speed is %dMHz\n", count / 1760);
+    printk("Raw CPU speed count is %u\n");
 
     return count / 1780;
 }

@@ -37,7 +37,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 6;
-static int MAGIC_BUILD_NUMBER = 79;
+static int MAGIC_BUILD_NUMBER = 90;
 
 
 uint32_t ram_low_size;
@@ -138,6 +138,9 @@ static void pr_banner(void) {
     /* Hardware info */
     printk("\nHardware:\n\n");
 
+    // CPU
+    printk("68030 running at %dMHz\n", measure_cpu_clock());
+    
     // RAM
     if (ram_high_size != 0) {
         snprintf(tmp_str, sizeof(tmp_str), "%dMB RAM detected (Bank 0)", (ram_low_size)/ONE_MEG);

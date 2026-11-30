@@ -89,7 +89,7 @@ drwxr-xr-x   2      2048 2026-11-26 14:24  bin/
 -rwxr-xr-x   1    412345 2026-11-26 14:24  vasm
 -rw-r--r--   1        62 -                 motd
 ```
-A time of `-` means it was never set (it was written without the RTC). A summary of the number of directories and files, and their total size, follows. A file given as **_<path>_** is listed on its own line.
+A time of `-` means it was never set (it was written without the RTC). Characters in a name that don't print are shown as `\x` and two hex digits (`\x1b`), and a backslash as `\\`, so a name with hidden characters can be seen, and typed to **rm**. A summary of the number of directories and files, and their total size, follows. A file given as **_<path>_** is listed on its own line.
 
 - **-b** lists just the names (brief), with `/` after directories
 - **-a** also lists the `.` and `..` entries
@@ -194,6 +194,8 @@ rm <file> [<file> ...]
 ```
 #### Details
 Deletes each **_<file>_**. A directory needs **rmdir**, and a file that's open (by a program that's still running, for instance) can't be deleted. If the file has other names (hard links), only this name goes. The filesystem must be writable, so not the ROM disk.
+
+The last part of a name can have wildcards in it, as in a Unix shell: **\*** matches any characters, **?** any one character, and **[...]** any one of those in the brackets (`rm /cf0/src/*.o`). A name starting with **.** is only matched by a pattern that starts with one. A pattern that matches nothing is an error. A character that doesn't print can be typed as **\x** and two hex digits, as **dir** shows it, and a backslash as **\\\\**.
 
 ### rmdir - delete empty directories
 #### Synopsis
