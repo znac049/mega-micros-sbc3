@@ -25,6 +25,7 @@ SOFTWARE.
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <bios.h>
 
 int isatty(int fd) {
     return syscall(BIOS_ISATTY, fd, 0, 0);
