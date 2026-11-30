@@ -36,6 +36,8 @@
 # Normally this is run from ../Makefile, which also empties the trees
 # first and makes the images.
 
+DISKS = tools
+
 ifndef MEGA_MICROS_DIR
 $(error ERROR: MEGA_MICROS_DIR not set)
 endif

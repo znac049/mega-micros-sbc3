@@ -6,7 +6,7 @@ endif
 # objects, new and delete, virtual functions, templates, placement new
 # and function-local statics
 
-DISKS = tools
+DISKS =
 
 # It needs the C++ cross compiler (Debian/Ubuntu: g++-m68k-linux-gnu).
 # Without it, the test is left out, rather than stopping the whole build.

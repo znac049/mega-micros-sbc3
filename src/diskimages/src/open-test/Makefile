@@ -24,4 +24,6 @@ ifndef MEGA_MICROS_DIR
 $(error ERROR: MEGA_MICROS_DIR not set)
 endif
 
+DISKS =
+
 -include $(MEGA_MICROS_DIR)/src/diskimages/stdenv.mk
