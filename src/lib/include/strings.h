@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_STRINGS_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_STRINGS_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -33,3 +35,5 @@ extern "C" {
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_STRINGS_H

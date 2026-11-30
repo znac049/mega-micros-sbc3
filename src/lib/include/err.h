@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_ERR_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_ERR_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -35,3 +37,5 @@ void warn(const char *fmt, ...);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_ERR_H

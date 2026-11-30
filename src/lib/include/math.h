@@ -23,17 +23,31 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_MATH_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_MATH_H
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+#ifdef __GNUC__
 #define HUGE_VAL    __builtin_huge_val()
 #define INFINITY    __builtin_inff()
 #define NAN         __builtin_nanf("")
+#else
+// Other compilers (vbcc): the values are in the library (vbcc/vbccrt.c)
+extern const double __mega_huge_val;
+extern const float __mega_inff;
+extern const float __mega_nanf;
+#define HUGE_VAL    __mega_huge_val
+#define INFINITY    __mega_inff
+#define NAN         __mega_nanf
+#endif
 
 double ldexp(double x, int exp);
 
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_MATH_H

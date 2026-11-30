@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_DIRENT_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_DIRENT_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -67,3 +69,5 @@ long telldir(DIR *dirp);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_DIRENT_H

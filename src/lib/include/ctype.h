@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_CTYPE_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_CTYPE_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -74,3 +76,5 @@ int toupper(int c);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_CTYPE_H

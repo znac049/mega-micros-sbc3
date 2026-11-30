@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_STRING_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_STRING_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -56,3 +58,5 @@ size_t strcspn(const char *s, const char *reject);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_STRING_H

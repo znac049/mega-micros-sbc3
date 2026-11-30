@@ -18,4 +18,11 @@
            vbcc.
 
 
+## Building programs here (in /include and /lib)
+  The C library's headers, and in /lib the library itself, crt0.o,
+  libgcc.a and program.ld, the link script for vlink. See
+  src/diskimages/src/vbcc/mega/README.md for how to compile, assemble
+  and link a program with them.
+
+
   Enjoy!

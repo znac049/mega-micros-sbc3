@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_MACHINE_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_MACHINE_H
 
 #include <ctype.h>
 #include <bios.h>
@@ -87,3 +89,4 @@ long trap0(long syscall_num, long arg1, long arg2, long arg3);
 unsigned int get_isr_handler(int vector_number);
 unsigned int set_isr_handler(int vector_number, unsigned int isr);
 
+#endif // __MEGA_MACHINE_H

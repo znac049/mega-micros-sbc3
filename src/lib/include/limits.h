@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_LIMITS_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_LIMITS_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -70,3 +72,5 @@ extern "C" {
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_LIMITS_H

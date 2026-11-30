@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_FCNTL_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_FCNTL_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -93,3 +95,5 @@ int fcntl(int fd, int cmd, ...);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_FCNTL_H

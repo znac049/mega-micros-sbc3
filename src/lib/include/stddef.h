@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_STDDEF_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_STDDEF_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -38,7 +40,11 @@ extern "C" {
 
 typedef int ptrdiff_t;
 
+#ifdef __GNUC__
 #define offsetof(type, member)  __builtin_offsetof(type, member)
+#else
+#define offsetof(type, member)  ((size_t)&((type *)0)->member)
+#endif
 #define EOF -1
 #define EOS '\0'
 
@@ -53,3 +59,5 @@ typedef int ptrdiff_t;
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_STDDEF_H

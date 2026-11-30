@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_SETJMP_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_SETJMP_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -49,8 +51,14 @@ typedef struct {
 } jmp_buf[1];
  
 int  setjmp(jmp_buf env);
+#ifdef __GNUC__
 void longjmp(jmp_buf env, int val) __attribute__((noreturn));
+#else
+void longjmp(jmp_buf env, int val);
+#endif
 
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_SETJMP_H

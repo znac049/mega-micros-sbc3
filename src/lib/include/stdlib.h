@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_STDLIB_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_STDLIB_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -66,3 +68,5 @@ unsigned long long strtoull(const char *nptr, char **endptr, int base);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_STDLIB_H

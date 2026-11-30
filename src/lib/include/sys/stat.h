@@ -24,6 +24,8 @@ SOFTWARE.
 
 
 #pragma once
+#ifndef __MEGA_SYS_STAT_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_SYS_STAT_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -103,3 +105,5 @@ mode_t umask(mode_t mask);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_SYS_STAT_H

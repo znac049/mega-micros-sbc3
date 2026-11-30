@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_STDINT_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_STDINT_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -58,3 +60,5 @@ typedef unsigned long long  uintmax_t;
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_STDINT_H

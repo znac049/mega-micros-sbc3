@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_EXTRAS_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_EXTRAS_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -44,3 +46,5 @@ uint32_t ticks(void);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_EXTRAS_H

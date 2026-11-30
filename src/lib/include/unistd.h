@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_UNISTD_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_UNISTD_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -69,3 +71,5 @@ int unlink(const char *pathname);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_UNISTD_H

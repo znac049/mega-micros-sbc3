@@ -27,19 +27,43 @@ Run them in turn instead.
 
 ## Using it
 
-    vbccm68k -quiet -elf -cpu=68030 -O=1023 -I<include dir> hello.c -o=hello.s
-    vasm -quiet -Felf -elfregs -nolocpfx -m68030 -o hello.o hello.s
+The tools disk has what's needed to build a program on the board: the
+library's headers in `/include`, and in `/lib` the library itself
+(`libmega.a`, with vbcc's run-time support), `crt0.o`, `libgcc.a` and
+`program.ld`, the link script for vlink. With the tools disk mounted as
+`/cf0` (use its real name):
+
+    vbccm68k -quiet -elf -cpu=68030 -O=1023 -I/cf0/include hello.c -o=hello.s
+    vasm -quiet -Felf -elfregs -nolocpfx -nowarn=62 -m68030 -o hello.o hello.s
+    vlink -b elf32m68k -T/cf0/lib/program.ld -L/cf0/lib -o hello /cf0/lib/crt0.o hello.o -lmega -lgcc
 
 `-elf` makes code for ELF, with C names as they are (no leading `_`) and
 `%` before register names; vasm needs `-elfregs` and `-nolocpfx` to read
-it. The object then links with the C library like code from gcc.
+it, and `-nowarn=62` stops it warning about `__va_start`, which vbcc
+handles itself. The object then links with the C library like code from
+gcc. `crt0.o` must come first.
 
 `-O=` takes a bit mask of optimisations, not a level: vc turns `-O` into
 `-O=991` and `-O2` into `-O=1023`.
 
-vbcc's own target files (its headers and `vclib`) aren't here. Code that
-needs vbcc's run-time support, such as 64-bit multiply and divide
-(`__mulint64_020` and so on) or floating point, won't link without it.
+`-cpu=68030` matters: for the 68000, vbcc calls helpers for 32-bit
+division that take their arguments in registers, which the library
+doesn't have.
+
+The run-time support vbcc calls (64-bit multiply, divide and shifts, and
+floating point without an FPU) is in the library (`src/lib/vbcc`), built by
+gcc on top of its own 64-bit code and softfp. Things to know:
+
+- vbcc converts decimal constants itself, and some come out a little off
+  in their last few bits (`3.4e38` by one bit, the largest double by six).
+  `-0.0` comes out as `0.0`. vbcc built for the PC does the same.
+- With every optimisation on (`-O=1023`), vbcc can lose an `unsigned`
+  when converting a 64-bit integer to floating point, treating a value of
+  2^63 or more as negative. Lower optimisation gets it right.
+- vbcc compares floating point by calling a helper that returns less,
+  equal or greater, so a comparison with a NaN can't always be right:
+  `<`, `<=` and `==` are false and `!=` true, as they should be, but `>`
+  and `>=` are true.
 
 ## Memory
 

@@ -24,6 +24,8 @@ SOFTWARE.
 
 
 #pragma once
+#ifndef __MEGA_ERRNO_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_ERRNO_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -84,3 +86,5 @@ extern int errno;
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_ERRNO_H

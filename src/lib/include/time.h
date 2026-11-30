@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_TIME_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_TIME_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -57,3 +59,5 @@ struct tm *gmtime_r(const time_t *timep, struct tm *result);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_TIME_H

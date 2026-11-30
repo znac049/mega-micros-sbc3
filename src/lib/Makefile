@@ -58,7 +58,7 @@ USERLIB=$(OBJ_DIR)libmega.a
 decoy: all
 	@echo Please use \"make all\" to build all the libraries.
 
-VPATH = machine ctype dirent err extras fcntl fnmatch libgen math setjmp signal softfp stdio stdlib string strings sys time unistd cxx crt0
+VPATH = machine ctype dirent err extras fcntl fnmatch libgen math setjmp signal softfp stdio stdlib string strings sys time unistd cxx vbcc crt0
 
 include ctype/include.mk
 include dirent/include.mk
@@ -80,6 +80,7 @@ include sys/include.mk
 include time/include.mk
 include unistd/include.mk
 include cxx/include.mk
+include vbcc/include.mk
 include crt0/include.mk
 
 #$(info VPATH is $(VPATH))

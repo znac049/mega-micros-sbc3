@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_SYS_TYPES_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_SYS_TYPES_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -48,3 +50,5 @@ typedef unsigned int    useconds_t;
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_SYS_TYPES_H

@@ -23,6 +23,8 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_STDIO_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_STDIO_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -107,3 +109,5 @@ int vsscanf(const char *str, const char *format, va_list ap);
 #ifdef __cplusplus
 }
 #endif
+
+#endif // __MEGA_STDIO_H
