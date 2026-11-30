@@ -986,11 +986,35 @@ size_t bios_write(int fd, const char *buff, size_t num_bytes) {
 }
 
 // Close every open file (e.g. when a program finishes, to flush its writes)
-void vfs_close_all(void) {
+// A bit for each file descriptor that's open (MAX_FILES is 32)
+uint32_t vfs_open_files(void) {
+    uint32_t open_files = 0;
+
     for (int i=0; i<MAX_FILES; i++) {
         vfile_t *file = (vfile_t *)get_array_item(vfs_files_array, i);
 
-        if ((file == NULL) || (file->open == NO)) {
+        if ((file != NULL) && (file->open == YES)) {
+            open_files |= (1U << i);
+        }
+    }
+
+    return open_files;
+}
+
+void vfs_close_all(void) {
+    vfs_close_all_except(0);
+}
+
+/*
+ * Close the open files, except those whose bits are set in keep (from
+ * vfs_open_files()): after a program, the monitor keeps what it had open
+ * itself, such as a script that ran the program.
+ */
+void vfs_close_all_except(uint32_t keep) {
+    for (int i=0; i<MAX_FILES; i++) {
+        vfile_t *file = (vfile_t *)get_array_item(vfs_files_array, i);
+
+        if ((file == NULL) || (file->open == NO) || (keep & (1U << i))) {
             continue;
         }
 

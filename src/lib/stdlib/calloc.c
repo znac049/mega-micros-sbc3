@@ -25,14 +25,23 @@ SOFTWARE.
 #include <stdlib.h>
 #include <stdio.h>
 #include <limits.h>
+#include <string.h>
 
 void *calloc(size_t nmemb, size_t size) {
     long long nbytes = (long long)nmemb * (long long)size;
+    void *p;
 
     if (nbytes > LONG_MAX) {
         // overflow
         return NULL;
     }
 
-    return malloc((size_t)nbytes);
+    p = malloc((size_t)nbytes);
+
+    // The memory may have been used before: calloc() must clear it
+    if (p != NULL) {
+        memset(p, 0, (size_t)nbytes);
+    }
+
+    return p;
 }

@@ -116,10 +116,12 @@ static int do_the_business(int argc, char *argv[]) {
 }
 
 int go_run(int argc, char *argv[]) {
+    // What the monitor has open itself, such as a script running this
+    uint32_t monitor_files = vfs_open_files();
     int res = do_the_business(argc, argv);
 
     // Close anything the program left open, so its writes are flushed
-    vfs_close_all();
+    vfs_close_all_except(monitor_files);
 
     // A program that exits with anything but 0 has failed (for scripts)
     command_status = res;

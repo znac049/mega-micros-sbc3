@@ -171,6 +171,8 @@ const char *ext2_check_writable(vmp_t *mp);
 // filesystems.c
 vmp_t *vfs_find_mount(const char *name);
 void vfs_close_all(void);
+void vfs_close_all_except(uint32_t keep);
+uint32_t vfs_open_files(void);
 vfile_t *vfs_next_open_file(int *pos);
 int ext2_alloc_block(vmp_t *mp, uint32_t goal, bool_t zero, uint32_t *block);
 int ext2_free_block(vmp_t *mp, uint32_t block);
