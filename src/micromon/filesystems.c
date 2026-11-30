@@ -441,7 +441,7 @@ static int open_console(void) {
     } console[3] = {
         { "//ser1", O_RDONLY },     // stdin
         { "//ser1", O_WRONLY },     // stdout
-        { "//ser2", O_WRONLY },     // stderr
+        { "//ser1", O_WRONLY },     // stderr
     };
     int res = OK;
 
