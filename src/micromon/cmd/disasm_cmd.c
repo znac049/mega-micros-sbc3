@@ -1564,6 +1564,7 @@ void handle_disasm_command(int argc, char *argv[]) {
     int error_pos;
 
     if ((argc < 0) || (argc > 3)) {
+        command_failed();
         printk("Bad args.\n");
         return;
     }
@@ -1579,12 +1580,14 @@ void handle_disasm_command(int argc, char *argv[]) {
                     num_instructions_to_list = (int) val;
                 }
                 else {
+                    command_failed();
                     printk("Couldn't evaluate expression: '%s'\n", argv[2]);
                     return;
                 }
             }
         }
         else {
+            command_failed();
             printk("Couldn't evaluate expression: '%s'\n", argv[1]);
             return;
         }

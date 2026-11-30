@@ -112,6 +112,7 @@ void handle_memtest_command(int argc, char *argv[]) {
     long val;
 
     if ((argc == 2) || (argc > 4)) {
+        command_failed();
         printk("Usage: memtest [<start> <end> [<passes>]]\n");
         return;
     }
@@ -160,21 +161,25 @@ void handle_memtest_command(int argc, char *argv[]) {
         }
 
         if (range.end < range.start + 15) {
+            command_failed();
             printk("The range must be at least 16 bytes\n");
             return;
         }
 
         if (!in_bank(range.start, range.end)) {
+            command_failed();
             printk("$%08X-$%08X isn't all in one bank of RAM\n", range.start, range.end);
             return;
         }
 
         if (range.start < ram_test_start()) {
+            command_failed();
             printk("The monitor uses RAM below $%08X: start at or above that\n", ram_test_start());
             return;
         }
 
         if (heap_range_in_use(range.start, range.end)) {
+            command_failed();
             printk("$%08X-$%08X is in use (memtest with no range tests all the free space)\n", range.start, range.end);
             return;
         }
@@ -197,6 +202,7 @@ void handle_memtest_command(int argc, char *argv[]) {
 
         for (int i = 0; i < num_ranges; i++) {
             if (test_range(&ranges[i]) != OK) {
+                command_failed();
                 return;
             }
         }

@@ -66,6 +66,7 @@ void handle_eval_command(char *cmdline) {
 
         res = expr_evaluate(argv[i], &val, &error_pos);
         if (res != EXPR_OK) {
+            command_failed();
             printk("Failed to parse expression '%s'\n%s\n\n", argv[i], expr_error_string(res));
         }
         else {

@@ -37,12 +37,14 @@ SOFTWARE.
 
 void handle_rm_command(int argc, char *argv[]) {
     if (argc < 2) {
+        command_failed();
         printk("usage: rm <file> [<file> ...]\n");
         return;
     }
 
     for (int i=1; i<argc; i++) {
         if (bios_unlink(argv[i]) != OK) {
+            command_failed();
             printk("rm: %s: %s\n", argv[i], strerror(errno));
         }
     }
@@ -50,12 +52,14 @@ void handle_rm_command(int argc, char *argv[]) {
 
 void handle_rmdir_command(int argc, char *argv[]) {
     if (argc < 2) {
+        command_failed();
         printk("usage: rmdir <directory> [<directory> ...]\n");
         return;
     }
 
     for (int i=1; i<argc; i++) {
         if (bios_rmdir(argv[i]) != OK) {
+            command_failed();
             printk("rmdir: %s: %s\n", argv[i], strerror(errno));
         }
     }
@@ -97,6 +101,7 @@ void handle_mkdir_command(int argc, char *argv[]) {
     }
 
     if (argc <= first) {
+        command_failed();
         printk("usage: mkdir [-p] <directory> [<directory> ...]\n");
         return;
     }
@@ -106,6 +111,7 @@ void handle_mkdir_command(int argc, char *argv[]) {
 
         if (parents == YES) {
             if (make_parents(argv[i]) != OK) {
+                command_failed();
                 printk("mkdir: %s: %s\n", argv[i], strerror(errno));
                 continue;
             }
@@ -116,6 +122,7 @@ void handle_mkdir_command(int argc, char *argv[]) {
         }
 
         if (bios_mkdir(argv[i], MKDIR_MODE) != OK) {
+            command_failed();
             printk("mkdir: %s: %s\n", argv[i], strerror(errno));
         }
     }
@@ -127,12 +134,14 @@ void handle_chmod_command(int argc, char *argv[]) {
     const char *p = (argc >= 2)?argv[1]:"";
 
     if ((argc < 3) || (*p == EOS) || (strlen(p) > 4)) {
+        command_failed();
         printk("usage: chmod <octal mode> <file> [<file> ...]\n");
         return;
     }
 
     for (; *p != EOS; p++) {
         if ((*p < '0') || (*p > '7')) {
+            command_failed();
             printk("chmod: '%s' isn't an octal mode\n", argv[1]);
             return;
         }
@@ -142,6 +151,7 @@ void handle_chmod_command(int argc, char *argv[]) {
 
     for (int i=2; i<argc; i++) {
         if (bios_chmod(argv[i], mode) != OK) {
+            command_failed();
             printk("chmod: %s: %s\n", argv[i], strerror(errno));
         }
     }

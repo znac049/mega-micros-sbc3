@@ -225,8 +225,15 @@ int call_on_stack(uint32_t fn, int argc, char *argv[], void *stack_top);
 #define PROGRAM_PID             2
 #define LOADED_PROGRAM_OWNER    3
 extern jmp_buf go_env;
+extern int program_exit_code;
 void handle_go_command(int argc, char *argv[]);
 int go_run(int argc, char *argv[]);
+
+// Running commands, and how the last one went (see main.c)
+extern int command_status;
+void command_failed(void);
+void handle_command(char *cmdline);
+void handle_source_command(int argc, char *argv[]);
 
 // heap.c
 void bios_free(void *ptr, pid_t pid);

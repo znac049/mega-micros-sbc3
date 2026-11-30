@@ -45,6 +45,7 @@ static void do_dump_command(int argc, char *argv[], loc_size_t size) {
             dump_address = val;
         }
         else {
+            command_failed();
             printk("Couldn't evaluate expression: '%s'\n", argv[1]);
             return;
         }
@@ -55,6 +56,7 @@ static void do_dump_command(int argc, char *argv[], loc_size_t size) {
                 dump_window_size = (size_t)val;
             }
             else {
+                command_failed();
                 printk("Couldn't evaluate expression: '%s'\n", argv[2]);
                 return;
             }

@@ -53,12 +53,14 @@ void handle_e2test_command(int argc, char *argv[]) {
     bool_t ok = YES;
 
     if (argc != 2) {
+        command_failed();
         printk("usage: e2test <mount>   (e.g. e2test cf0)\n");
         return;
     }
 
     mp = vfs_find_mount(argv[1]);
     if ((mp == NULL) || (strcmp(mp->fs_driver->name, "ext2") != 0)) {
+        command_failed();
         printk("%s isn't a mounted ext2 filesystem\n", argv[1]);
         return;
     }
@@ -68,6 +70,7 @@ void handle_e2test_command(int argc, char *argv[]) {
     if (fs->writable != YES) {
         const char *why = ext2_check_writable(mp);
 
+        command_failed();
         printk("%s is read-only: %s\n", argv[1], (why != NULL)?why:"unknown reason");
         return;
     }

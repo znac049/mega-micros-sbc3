@@ -42,12 +42,14 @@ void handle_run_command(int argc, char *argv[]) {
     int res;
 
     if (argc < 2) {
+        command_failed();
         printk("usage: run <file> [<args> ...]\n");
         return;
     }
 
     fd = open(argv[1], O_RDONLY);
     if (fd == NOT_OK) {
+        command_failed();
         printk("%s: can't open file. errno=%d\n", argv[1], errno);
         return;
     }
@@ -56,6 +58,7 @@ void handle_run_command(int argc, char *argv[]) {
     close(fd);
 
     if (res == NOT_OK) {
+        command_failed();
         printk("%s: not loaded\n", argv[1]);
         return;
     }

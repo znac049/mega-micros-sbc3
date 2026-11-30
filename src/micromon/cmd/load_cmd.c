@@ -415,6 +415,7 @@ void handle_load_command(int argc, char *argv[]) {
 
     // Wait for serial data to arrive within 60 seconds
     if (wait_for_char_available(60) != OK) {
+        command_failed();
         printk("\nTimed out after 60 seconds\n");
         return;
     }

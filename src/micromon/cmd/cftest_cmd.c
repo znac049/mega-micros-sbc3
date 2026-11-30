@@ -87,16 +87,19 @@ void handle_cftest_command(int argc, char *argv[]) {
     int failed = NO;
 
     if ((argc != 3) || (get_value(argv[1], &drive) != OK) || (get_value(argv[2], &sector) != OK)) {
+        command_failed();
         printk("usage: cftest <drive> <sector>\n");
         return;
     }
 
     if ((drive < 0) || (drive > 1) || (cf_drive_ready((uint8_t)drive) != YES)) {
+        command_failed();
         printk("No CF card in drive %d\n", drive);
         return;
     }
 
     if (cf_read((uint8_t)drive, (uint32_t)sector, saved) != OK) {
+        command_failed();
         printk("Couldn't read sector %d - nothing written\n", sector);
         return;
     }

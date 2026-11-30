@@ -222,6 +222,40 @@ The program runs on a stack of its own, 64KB unless it was linked with `-z stack
 
 After a successful **_run_**, **_go_** on its own runs the same program again without reloading it. Its data is not reset, so reload it with **_run_** if it depends on its initial values.
 
+### source - run a script
+#### Synopsis
+```
+source [-e] [-x] <file> [<arg> ...]
+. [-e] [-x] <file> [<arg> ...]
+```
+#### Details
+Runs **_<file>_** as a script: a file of monitor commands, one per line, each run as though it had been typed. Blank lines, and lines whose first non-blank character is **#**, are skipped.
+
+Before a line runs, these are replaced in it:
+
+| | |
+|---|---|
+| `${0}` | the script's name |
+| `${1}`, `${2}`, ... | its arguments; empty if there aren't that many |
+| `${#}` | how many arguments there are |
+| `${*}` | all the arguments, separated by spaces |
+| `${?}` | the status of the last command: 0 if it worked |
+
+Only `${...}` is replaced, so `$` on its own still starts a hex number (`db $40000`). An unknown name, such as `${foo}`, is an error, and the line isn't run.
+
+Options:
+- **-e** stops the script at the first command that fails. Without it, the script carries on.
+- **-x** prints each command, after the replacements, before running it.
+
+A command fails if it reports an error (a usage message, a file that can't be opened, and so on), and a program fails if it exits with anything but 0, which is then its status. A script's own status is that of its last command, or a failure if **-e** stopped it, so a script run with **-e** from another stops that one too. Scripts can run scripts, up to 8 deep.
+
+```
+# build.scr: assemble and link ${1}.s
+vasm -quiet -Felf -m68030 -o ${1}.o ${1}.s
+vlink -b elf32m68k -T/cf0/lib/program.ld -L/cf0/lib -o ${1} /cf0/lib/crt0.o ${1}.o -lmega -lgcc
+```
+`source -e build.scr hello` assembles and links hello.s, and stops if vasm fails.
+
 ### ser1 | ser2
 #### Synopsis
 ```

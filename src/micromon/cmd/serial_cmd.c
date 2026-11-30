@@ -38,6 +38,7 @@ static void do_baud_cmd(int argc, char *argv[]) {
     int error_pos;
 
     if (argc != 3) {
+        command_failed();
         printk("usage: %s baud <baudrate>\n", argv[0]);
         return;
     }
@@ -59,6 +60,7 @@ static void do_baud_cmd(int argc, char *argv[]) {
         }
     }
     else {
+        command_failed();
         printk("Couldn't evaluate baud rate expression: '%s'\n", argv[2]);
         return;
     }

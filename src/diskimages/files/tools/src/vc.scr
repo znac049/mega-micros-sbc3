@@ -1,0 +1,3 @@
+vbccm68k -quiet -elf -cpu=68030 -O=1023 -I/cf0/include ${1}.c -o=${1}.s
+vasm -quiet -Felf -elfregs -nolocpfx -nowarn=62 -m68030 -o ${1}.o ${1}.s
+vlink -b elf32m68k -T/cf0/lib/program.ld -L/cf0/lib -o ${1} /cf0/lib/crt0.o ${1}.o -lmega -lgcc

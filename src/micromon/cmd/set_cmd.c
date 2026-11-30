@@ -79,6 +79,7 @@ static void do_set(char *cmdline, loc_size_t access_size) {
 
         res = expr_evaluate(cmdline, &val, &error_pos);
         if (res != EXPR_OK) {
+            command_failed();
             printk("Failed to parse address '%s'\n%s\n\n", cmdline, expr_error_string(res));
             return;
         }
@@ -107,6 +108,7 @@ static void do_set(char *cmdline, loc_size_t access_size) {
 
         res = expr_evaluate(argv[i], &val, &error_pos);
         if (res != EXPR_OK) {
+            command_failed();
             printk("\nFailed to parse address '%s'\n%s\n\n", argv[i], expr_error_string(res));
             return;
         }

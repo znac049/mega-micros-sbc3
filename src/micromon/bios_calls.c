@@ -51,8 +51,10 @@ int bios_exit(int exit_code, pid_t pid) {
     // Free up any malloc'd items currently on the heap
     clean_heap(pid);
 
-    // Pass control back to the monitor via the 'go' command handler
-    longjmp(go_env, exit_code);         // everyone loves a goto, right!
+    // Pass control back to the monitor via the 'go' command handler. The
+    // status goes separately: longjmp() would turn a status of 0 into 1.
+    program_exit_code = exit_code;
+    longjmp(go_env, 1);                 // everyone loves a goto, right!
 }
 
 int bios_test(int p1, int p2, int p3) {

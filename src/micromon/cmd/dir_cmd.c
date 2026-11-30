@@ -38,11 +38,13 @@ SOFTWARE.
 
 void handle_cd_command(int argc, char *argv[]) {
     if (argc != 2) {
+        command_failed();
         printk("usage: cd <path>\n");
         return;
     }
 
     if (chdir(argv[1]) == NOT_OK) {
+        command_failed();
         printk("%s: couldn't change directory.\n", argv[1]);
         return;
     }
@@ -167,6 +169,7 @@ static void list_directory(const char *path, int flags) {
 
     d = opendir(path);
     if (d == NULL) {
+        command_failed();
         printk("%s: %s\n", path, strerror(errno));
         return;
     }
@@ -185,6 +188,7 @@ static void list_directory(const char *path, int flags) {
             dir_entry_t *bigger = realloc(entries, new_room * sizeof(dir_entry_t));
 
             if (bigger == NULL) {
+                command_failed();
                 printk("%s: out of memory after %d entries\n", path, count);
                 break;
             }
@@ -196,6 +200,7 @@ static void list_directory(const char *path, int flags) {
         e = &entries[count];
         e->name = strdup(ent->d_name);
         if (e->name == NULL) {
+            command_failed();
             printk("%s: out of memory after %d entries\n", path, count);
             break;
         }
@@ -267,6 +272,7 @@ void handle_dir_command(int argc, char *argv[]) {
                 case 'b':   flags |= DIR_BRIEF; break;
                 case 'l':   flags &= ~DIR_BRIEF; break;
                 default:
+                    command_failed();
                     printk("usage: dir [-a] [-b] [<path> ...]\n");
                     return;
             }
@@ -287,6 +293,7 @@ void handle_dir_command(int argc, char *argv[]) {
         }
 
         if (stat(path, &st) != 0) {
+            command_failed();
             printk("%s: %s\n", path, strerror(errno));
             continue;
         }

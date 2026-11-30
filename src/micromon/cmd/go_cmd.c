@@ -39,6 +39,9 @@ uint32_t go_address = (uint32_t)_PROGRAM_BASE;
 
 jmp_buf go_env;
 
+// The status the program passed to exit() (see bios_exit())
+int program_exit_code;
+
 /*
  * Each program gets a stack of its own from the heap, rather than running
  * on the monitor's. Its BIOS calls and the interrupts that happen while it
@@ -94,9 +97,9 @@ static int do_the_business(int argc, char *argv[]) {
         // If we arrive here, it's because either:
         //   1. something has gone wrong
         //   2. the user code has called exit() (most likely)
-        // printk("\n---\nUser code exited with code %d\n", go_res-1);
+        // printk("\n---\nUser code exited with code %d\n", program_exit_code);
 
-        return_code = go_res - 1;
+        return_code = program_exit_code;
     }
 
     for (int i=0; i<STACK_GUARD_LONGS; i++) {
@@ -117,6 +120,9 @@ int go_run(int argc, char *argv[]) {
 
     // Close anything the program left open, so its writes are flushed
     vfs_close_all();
+
+    // A program that exits with anything but 0 has failed (for scripts)
+    command_status = res;
 
     return res;
 }

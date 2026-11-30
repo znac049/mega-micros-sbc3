@@ -36,12 +36,14 @@ void handle_cat_command(int argc, char *argv[]) {
     int ch;
 
     if (argc != 2) {
+        command_failed();
         printk("usage: cat <filename>\n");
         return;
     }
 
     fd = fopen(argv[1], "r");
     if (fd == NULL) {
+        command_failed();
         printk("Couldn't open file '%s'\n", argv[1]);
         return;
     }

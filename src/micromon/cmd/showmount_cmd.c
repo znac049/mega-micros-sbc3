@@ -31,6 +31,7 @@ SOFTWARE.
 
 void handle_showmount_command(int argc, char *argv[]) {
     if (argc != 1) {
+        command_failed();
         printk("usage: showmount\n");
         return;
     }

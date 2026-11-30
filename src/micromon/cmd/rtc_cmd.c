@@ -125,6 +125,7 @@ static void do_date_command(int argc, char *argv[]) {
     }
 
     if (argc != 3) {
+        command_failed();
         printk("usage: rtc date [yyyy mm dd]\n");
         return;
     }
@@ -146,6 +147,7 @@ static void do_date_command(int argc, char *argv[]) {
     t.day = (uint8_t)day_of_week(year, month, date);
 
     if (ds1307_write_time(&t) != OK) {
+        command_failed();
         printk("Failed to set the date.\n");
         return;
     }
@@ -169,6 +171,7 @@ static void do_time_command(int argc, char *argv[]) {
     }
 
     if ((argc < 2) || (argc > 3)) {
+        command_failed();
         printk("usage: rtc time [hh mm [ss]]\n");
         return;
     }
@@ -186,6 +189,7 @@ static void do_time_command(int argc, char *argv[]) {
     t.seconds = (uint8_t)secs;
 
     if (ds1307_write_time(&t) != OK) {
+        command_failed();
         printk("Failed to set the time.\n");
         return;
     }
@@ -198,6 +202,7 @@ static void do_nvram_command(int argc, char *argv[]) {
         uint8_t nvram[NUM_NVRAM_BYTES];
 
         if (ds1307_read_nvram(0, nvram, NUM_NVRAM_BYTES) != NUM_NVRAM_BYTES) {
+            command_failed();
             printk("Failed to read RTC nvram!\n");
             return;
         }

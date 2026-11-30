@@ -54,12 +54,14 @@ void handle_icache_cmd(int argc, char *argv[]) {
     }
 
     if (argc != 2) {
+        command_failed();
         printk("usage: %s [ <on> | <off> ]\n", argv[0]);
         return;
     }
 
     target = parse_truth(argv[1]);
     if (target == NOT_OK) {
+        command_failed();
         printk("please supply one of 'on', 'off', 'enable' or 'disable'\n");
         return;
     }
@@ -88,12 +90,14 @@ void handle_dcache_cmd(int argc, char *argv[]) {
     }
 
     if (argc != 2) {
+        command_failed();
         printk("usage: %s [ <on> | <off> ]\n", argv[0]);
         return;
     }
 
     target = parse_truth(argv[1]);
     if (target == NOT_OK) {
+        command_failed();
         printk("please supply one of 'on', 'off', 'enable' or 'disable'\n");
         return;
     }

@@ -39,6 +39,16 @@ SOFTWARE.
 
 static void print_help(void);
 
+/*
+ * How the last command went: OK, or not (for a program, its exit status).
+ * Commands report a failure with command_failed(); scripts use it.
+ */
+int command_status = OK;
+
+void command_failed(void) {
+    command_status = NOT_OK;
+}
+
 static command_t commands[] = {
     {"help",        2, COMMAND, {print_help},               NONE},
     {"cat",         0, COMMAND, {handle_cat_command},       VEC},
@@ -59,6 +69,7 @@ static command_t commands[] = {
     {"rmdir",       0, COMMAND, {handle_rmdir_command},     VEC},
     {"rtc",         3, COMMAND, {handle_rtc_command},       VEC},
     {"run",         2, COMMAND, {handle_run_command},       VEC},
+    {"source",      0, COMMAND, {handle_source_command},    VEC},
     {"ser1",        0, COMMAND, {handle_ser_command},       VEC},
     {"ser2",        0, COMMAND, {handle_ser_command},       VEC},
     {"byteset",     6, COMMAND, {handle_setbyte_cmd},   STR},
@@ -81,6 +92,7 @@ static command_t commands[] = {
     {"dl",          2, ALIAS,   {.cmd = "longdump"},        VEC},
 
     {"ls",          2, ALIAS,   {.cmd = "dir"},             VEC},
+    {".",           0, ALIAS,   {.cmd = "source"},          VEC},
 
     {"=",           1, PREFIX,  {.cmd = "eval"},            STR},
     {"!",           1, PREFIX,  {.cmd = "byteset"},         STR},
@@ -227,10 +239,13 @@ static int find_command_on_disk(char *cmdline, char *name) {
     return NOT_OK;
 }
 
-static void handle_command(char *cmdline) {
+// Run one command line: a built-in command, or a program found on disk
+void handle_command(char *cmdline) {
     command_t *cmd;
     char cmdstr[MAX_LINE];
     char *cp;
+
+    command_status = OK;
 
     strcpy(cmdstr, cmdline);
     cp = strchr(cmdstr, ' ');
@@ -254,6 +269,7 @@ static void handle_command(char *cmdline) {
         char path[PATH_MAX];
         int fd = find_command_on_disk(cmdstr, path);
         if (fd == NOT_OK) {
+            command_failed();
             printk("'%s': unrecognised command\n", cmdstr);
             return;
         }
@@ -262,6 +278,7 @@ static void handle_command(char *cmdline) {
         close(fd);
 
         if (res == NOT_OK) {
+            command_failed();
             printk("%s: not loaded\n", path);
             return;
         }
@@ -286,6 +303,7 @@ static void handle_command(char *cmdline) {
         }
 
         if (cmd == NULL) {
+            command_failed();
             printk("'%s': Unrecognised command.\n", cmdstr);
             return;
         }
