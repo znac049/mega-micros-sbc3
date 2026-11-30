@@ -1,1 +1,24 @@
-This is a simple text file to help with debugging the rom disk.
+Don't forget: the filesystem this file is on (/rom0) is read-only.
+Most of the tools supplied here will want a Compact Flash
+filesystem to write their results. If you're not sure what name 
+your CF filesystem has been mounted as, do:
+
+dir /
+
+and every mounted filesystem will be listed.
+
+## Binaries Included (in /rom0/bin)
+  netbsd - bootstrapper for loading and running NetBSD. It also patches
+           the kernel with the correct memory size for your board. Note,
+           you'll need a ufs formatted disk in CF0.
+
+  sayhi  - a simple program that prints a "Hello, world!" message and 
+           terminates. It's the first program I got to load under 
+           MicroMon, so I left it there because it made me happy.
+
+  umoria - a port of the classic umoria text based dungeon. Enter at
+           your peril.
+
+  vasm   - a port of vasm built for 68k and motorola format.
+
+  vlink  - a port of vlink, a linker that sits alongside vasm.

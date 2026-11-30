@@ -1,0 +1,21 @@
+## Binaries Included (in /rom0/bin)
+  netbsd - bootstrapper for loading and running NetBSD. It also patches
+           the kernel with the correct memory size for your board. Note,
+           you'll need a ufs formatted disk in CF0.
+
+  sayhi  - a simple program that prints a "Hello, world!" message and 
+           terminates. It's the first program I got to load under 
+           MicroMon, so I left it there because it made me happy.
+
+  umoria - a port of the classic umoria text based dungeon. Enter at
+           your peril.
+
+  vasm   - a port of vasm built for 68k and motorola format.
+
+  vbcc   - a port of vbcc built for 68k.
+
+  vlink  - a port of vlink, a linker that sits alongside vasm and
+           vbcc.
+
+
+  Enjoy!
