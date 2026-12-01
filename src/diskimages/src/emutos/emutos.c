@@ -44,6 +44,12 @@ SOFTWARE.
  * Like netbsd, this puts the CompactFlash card back into 16-bit transfer
  * mode first: the monitor uses 8-bit mode, and drivers that read the data
  * register 16 bits at a time get one byte per read in that mode.
+ *
+ * It also stops the interrupts the monitor set up. The monitor's PI/T
+ * timer interrupts every millisecond (level 1, vector 68), and EmuTOS
+ * doesn't know about the PI/T: its vector 68 is 0, so the first tick after
+ * EmuTOS lowers the interrupt mask sends the CPU to address 0. The DUART's
+ * interrupts are masked too; EmuTOS sets up its own.
  */
 
 #include <stdio.h>
@@ -79,6 +85,17 @@ typedef struct {
 #define CF_CMD_SET_FEATURES     0xEF
 #define CF_FEATURE_16BIT        0x81    /* disable 8-bit data transfers */
 
+// 68230 PI/T timer (odd addresses, from $AF0001)
+#define PIT_REG(n)      (*(volatile uint8_t *)(0xAF0001 + 2 * (n)))
+#define PIT_TCR         PIT_REG(0x10)   // timer control
+#define PIT_TIVR        PIT_REG(0x11)   // timer interrupt vector
+#define PIT_TSR         PIT_REG(0x1a)   // timer status: write 1 to clear ZDS
+
+// 68681 DUART (odd addresses, from $AD0001)
+#define DUART_REG(n)    (*(volatile uint8_t *)(0xAD0001 + 2 * (n)))
+#define DUART_IMR       DUART_REG(5)    // interrupt mask (write)
+#define DUART_STOP_CTR  DUART_REG(15)   // read: stop the counter/timer
+
 // From boot.asm - treated as bytes to copy, never called in place
 extern const uint8_t boot_trampoline[];
 extern const uint8_t boot_trampoline_end[];
@@ -110,6 +127,22 @@ static void cf_restore_16bit(void) {
         printf("CF: couldn't switch the card back to 16-bit mode (status $%02x)\n",
             CF_STATUS);
     }
+}
+
+/*
+ * Leave the PI/T and DUART as quiet as after a reset, so nothing
+ * interrupts EmuTOS before it has set them up (or, for the PI/T, ever).
+ * Interrupts are off: console output must already have gone.
+ */
+static void quiet_devices(void) {
+    __asm__ volatile ("move.w #0x2700,%%sr" ::: "memory");
+
+    PIT_TCR = 0x00;                     // timer off, no interrupts
+    PIT_TSR = 0x01;                     // clear a pending zero-detect
+    PIT_TIVR = 0x0f;                    // the reset value ("uninitialised")
+
+    DUART_IMR = 0x00;                   // no DUART interrupts
+    (void)DUART_STOP_CTR;               // and clear the counter's
 }
 
 static int read_fully(int fd, uint8_t *dest, uint32_t num_bytes) {
@@ -238,6 +271,8 @@ int main(int argc, char *argv[]) {
     // Console output is sent under interrupts, which the trampoline turns
     // off: make sure it has all gone before anything is overwritten
     fflush(NULL);
+
+    quiet_devices();
 
     // There's no coming back from here
     ((trampoline_t)tramp)(size, (void *)image, (void *)LOAD_ADDR, (void *)LOAD_ADDR, (void *)stack_top);
