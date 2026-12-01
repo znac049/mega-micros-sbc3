@@ -69,6 +69,16 @@ chmod <octal mode> <file> [<file> ...]
 #### Details
 Sets the permission bits of each **_<file>_** (or directory) to **_<octal mode>_**, given in octal as for the Unix command: `755`, `0644`, `4755`... The file's type is unchanged. The filesystem must be writable, so not the ROM disk.
 
+
+### cls - clear the screen
+#### Synopsis
+```
+cls
+```
+#### Details
+Simply clears the screen and returns the cursor to the home position.
+
+
 ### dcache - control the data cache
 #### Synopsis
 ```
@@ -223,6 +233,23 @@ Each loadable segment must lie between $00040000, where programs are loaded, and
 The program runs on a stack of its own, 64KB unless it was linked with `-z stack-size=<bytes>` (the BIOS calls it makes use it too, needing up to about 5KB). If the program uses all, or nearly all, of it, a warning is printed when it ends.
 
 After a successful **_run_**, **_go_** on its own runs the same program again without reloading it. Its data is not reset, so reload it with **_run_** if it depends on its initial values.
+
+### showmount - list the mounted filesystems
+#### Synopsis
+```
+showmount
+```
+#### Details
+Lists each mounted filesystem: its path, filesystem type, the device it's on, whether it's read-only (**ro**) or read-write (**rw**), its total size, how much is used and free, and the percentage used:
+```
+Path       FS Type  Driver    Mode    Size    Used    Free  Use%
+------------------------------------------------------------------
+/rom0      ext2     rom0      ro      1.9M    1.7M    204K   90%
+/cf0       ext2     cf0       rw      1.0G   58.3M  965.7M    6%
+```
+Sizes are in K, M or G (units of 1024). Space used includes the filesystem's own structures, such as its inode tables. Free includes the blocks ext2 reserves for root (5% by default), as the monitor doesn't keep them back, so Linux's `df` will show less available. A filesystem that can't report its size shows `-`.
+
+When a filesystem on a writable device has been mounted read-only, a line after the list says why: that it wasn't cleanly unmounted, for instance, or uses features the monitor can't write.
 
 ### source - run a script
 #### Synopsis

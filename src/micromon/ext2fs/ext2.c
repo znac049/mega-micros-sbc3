@@ -304,6 +304,21 @@ static int handles_path(const char *pathname) {
     return NO;
 }
 
+// How big the filesystem is, and how much is free (for showmount)
+int ext2_statfs(vmp_t *mp, struct vfs_statfs *st) {
+    ext2_fs_t *fs = &mp->private.data.ext2_fs_inf;
+
+    st->block_size = 1024U << fs->sb.s_log_block_size;
+    st->total_blocks = fs->sb.s_blocks_count;
+    st->free_blocks = fs->sb.s_free_blocks_count;
+    st->reserved_blocks = fs->sb.s_r_blocks_count;
+    st->total_inodes = fs->sb.s_inodes_count;
+    st->free_inodes = fs->sb.s_free_inodes_count;
+    st->read_only_reason = ext2_check_writable(mp);
+
+    return OK;
+}
+
 int setup_vfs_ext2_handler(vfs_fs_t *vfs) {
     if (vfs == NULL) {
         return NOT_OK;
@@ -327,6 +342,7 @@ int setup_vfs_ext2_handler(vfs_fs_t *vfs) {
     vfs->api.fs.rmdir = ext2_rmdir;
     vfs->api.fs.mkdir = ext2_mkdir;
     vfs->api.fs.chmod = ext2_chmod;
+    vfs->api.fs.statfs = ext2_statfs;
 
     return OK;
 }

@@ -86,6 +86,20 @@ struct vmp {
 };
 
 
+/*
+ * What a filesystem reports about its size, for showmount. Sizes are in
+ * blocks of block_size bytes.
+ */
+struct vfs_statfs {
+    uint32_t block_size;
+    uint32_t total_blocks;
+    uint32_t free_blocks;
+    uint32_t reserved_blocks;   // free, but kept back (for root, on Unix)
+    uint32_t total_inodes;      // 0 if the filesystem has none
+    uint32_t free_inodes;
+    const char *read_only_reason;   // why it's read-only, or NULL
+};
+
 union vfs {
     struct {
         int (*open)(vfile_t *file, const char *fname);    // sets file->minor
@@ -112,6 +126,7 @@ union vfs {
         int (*rmdir)(vmp_t *mp, const char *name);
         int (*mkdir)(vmp_t *mp, const char *name, mode_t mode);
         int (*chmod)(vmp_t *mp, const char *name, mode_t mode);
+        int (*statfs)(vmp_t *mp, struct vfs_statfs *st);
     } fs;
 };
 
@@ -221,6 +236,7 @@ ext2_bg_t *ext2_get_bg(ext2_fs_t *fs, uint32_t blockgroup_num);
 int ext2_get_inode(vmp_t *mp, uint32_t inode_num, ext2_inode_t *inode);
 vmp_t *ext2_mount(vmp_t *mp);
 int ext2_umount(vmp_t *mp);
+int ext2_statfs(vmp_t *mp, struct vfs_statfs *st);
 int is_ext2(ext2_sb_t *sb);
 bool_t ext2_has_superblock(uint32_t bg_num);
 int setup_vfs_ext2_handler(vfs_fs_t *vfs);
