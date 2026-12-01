@@ -38,7 +38,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 1;
+static int MAGIC_BUILD_NUMBER = 2;
 
 
 uint32_t ram_low_size;
@@ -176,7 +176,7 @@ static void pr_banner(void) {
 
     // Duart
     snprintf(tmp_str, sizeof(tmp_str), "%s duart running at %sMHz",
-            (jumpers & 0x04)?"xr68c681":"generic mc68681",
+            (jumpers & 0x04)?"XR68C681":"68681",
             duart_clock_doubled()?"7.3728":"3.6864"
         );
     pr_info(tmp_str, (uint32_t)duart_base, (uint32_t)duart_opr_reset, YES);
