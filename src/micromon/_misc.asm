@@ -25,6 +25,30 @@
 
 ill_inst_vec    equ     4<<2
 
+;
+; void cpu_spin(uint32_t n)
+;
+; Burn exactly n * 65536 DBRA iterations, with the instruction cache on,
+; for measuring the CPU clock. From the cache, "DBRA Dn,*" takes 6 clocks
+; (MC68030 UM table 11-6.15) whatever the ROM and RAM wait states are, and
+; the loop makes no data accesses. The cache is put back as it was.
+;
+cpu_spin::
+                move.l  4(sp),d1
+                beq.s   cs_done
+                movec   cacr,a0                 ; Save the cache settings
+                move.l  a0,d0
+                ori.l   #$09,d0                 ; Clear and enable the I-cache
+                movec   d0,cacr
+cs_outer        move.w  #$ffff,d0               ; 65536 iterations
+cs_inner        dbra    d0,cs_inner
+                subq.l  #1,d1
+                bne.s   cs_outer
+                move.l  a0,d0
+                movec   d0,cacr
+cs_done         rts
+
+
 ; Result in d0:
 ;    0: 68000/68008
 ;    1: 68010
