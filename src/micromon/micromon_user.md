@@ -15,7 +15,7 @@ It is written predominantly in C with a minimal amount of assembly language.
   - Both serial ports
   - LED control
   - Access to the onboard DS-1307 real time clock.
-  - Compact Flash (ext2 filesystem)
+  - Compact Flash (ext2 or FAT filesystem)
   - ROM based disk (ext2 filesystem)
 - ROM validity checked on reset.
 - Memory test.
@@ -68,6 +68,8 @@ chmod <octal mode> <file> [<file> ...]
 ```
 #### Details
 Sets the permission bits of each **_<file>_** (or directory) to **_<octal mode>_**, given in octal as for the Unix command: `755`, `0644`, `4755`... The file's type is unchanged. The filesystem must be writable, so not the ROM disk.
+
+On a FAT filesystem, which only has a read-only flag, a mode with no write bits sets that flag and any other mode clears it.
 
 
 ### cls - clear the screen
@@ -247,7 +249,7 @@ Path       FS Type  Driver    Mode    Size    Used    Free  Use%
 /rom0      ext2     rom0      ro      1.9M    1.7M    204K   90%
 /cf0       ext2     cf0       rw      1.0G   58.3M  965.7M    6%
 ```
-Sizes are in K, M or G (units of 1024). Space used includes the filesystem's own structures, such as its inode tables. Free includes the blocks ext2 reserves for root (5% by default), as the monitor doesn't keep them back, so Linux's `df` will show less available. A filesystem that can't report its size shows `-`.
+Sizes are in K, M or G (units of 1024). Space used includes the filesystem's own structures, such as its inode tables. Free includes the blocks ext2 reserves for root (5% by default), as the monitor doesn't keep them back, so Linux's `df` will show less available. A filesystem that can't report its size shows `-`. On FAT, Size and Used count the data area only.
 
 When a filesystem on a writable device has been mounted read-only, a line after the list says why: that it wasn't cleanly unmounted, for instance, or uses features the monitor can't write.
 
@@ -297,6 +299,19 @@ A **#!** line with anything else on it, such as `#!/bin/sh`, is refused, so a sc
 #### Synopsis
 ```
 ```
+
+## FAT filesystems
+As well as ext2, the monitor can use FAT12, FAT16 and FAT32 filesystems (as made by Windows, `mkfs.fat` or a camera), so a Compact Flash card can be written on a PC and read on the board, or the other way round. Everything that works on ext2 works on FAT: reading, writing, creating and deleting files, `mkdir`, `rmdir`, `rm`, `chmod`, `dir`, `showmount`, scripts and running programs. The monitor tries ext2 first, then FAT, so nothing needs saying about which a card holds.
+
+A few things differ, because FAT is a simpler filesystem:
+
+- **Long file names** (as Windows writes them) are read and written, up to 255 characters. Names are matched without regard to case, as on Windows, but kept in the case they were given. A name that won't fit the old 8.3 form also gets a short name, such as `ADIREC~1`, for systems that only see those.
+- Characters outside Latin-1 in a name written elsewhere show as `?`. The characters `\ / : * ? " < > |` can't be used in names.
+- **Permissions**: FAT only has a read-only flag (see `chmod`). Files show as `rw-r--r--` (or `r--r--r--` when read-only) and directories as `rwxr-xr-x`, and anything can be run.
+- **Times** come from the real-time clock; without one, new files are dated 1 January 1980. FAT keeps times to two seconds.
+- The root directory of FAT12 and FAT16 has a fixed number of entries (usually 512, fewer with long names), so it can fill up while there is still space on the disk. Subdirectories, and the root on FAT32, grow as needed.
+- Sectors can be 512, 1024 or 2048 bytes; filesystems with 4096-byte sectors aren't mounted.
+- There is no journal, as with ext2: if the board is reset while writing, run a check (`fsck.fat`, or `chkdsk` on Windows) on the card.
 
 ## BIOS calls
 

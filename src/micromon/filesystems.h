@@ -145,6 +145,7 @@ struct vfile_private {
 
     union {
         ext2_file_t ext2_file_inf;
+        fat_file_t fat_file_inf;
     } data;
 };
 

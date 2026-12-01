@@ -35,11 +35,66 @@ typedef struct vmp vmp_t;
 
 typedef enum { FS_NOT_FAT, FS_FAT12, FS_FAT16, FS_FAT32 } fat_type_t;
 
+/*
+ * A mounted FAT filesystem. Sector numbers are relative to the start of
+ * the partition, in the filesystem's own sector size.
+ */
 struct fat_fs {
     fat_type_t ft;
+    bool_t writable;
+
+    uint16_t bytes_per_sec;         // 512, 1024 or 2048
+    uint8_t secs_per_clus;
+    uint8_t num_fats;
+    uint32_t cluster_size;          // bytes
+    uint32_t fat_start;             // first sector of the first FAT
+    uint32_t fat_secs;              // sectors in each FAT
+    uint32_t root_start;            // FAT12/16: the fixed root directory
+    uint32_t root_secs;
+    uint32_t root_cluster;          // FAT32: the root directory's first cluster
+    uint32_t data_start;            // first sector of cluster 2
+    uint32_t num_clusters;          // data clusters: 2 .. num_clusters + 1
+    uint32_t total_secs;
+
+    uint32_t free_clusters;         // FAT_UNKNOWN until counted
+    uint32_t next_free;             // where to start looking for a free cluster
+    uint16_t fsinfo_sec;            // FAT32: the FSInfo sector, or 0
+    bool_t fsinfo_dirty;
 };
 
 typedef struct fat_fs fat_fs_t;
+
+#define FAT_UNKNOWN     0xffffffffU
+
+/*
+ * An open FAT file or directory. A directory entry is identified by where
+ * it is on disk (its "key", also used as st_ino); the root directory,
+ * which has no entry, has key FAT_ROOT_KEY.
+ */
+struct fat_file {
+    uint32_t first_cluster;         // 0: no clusters yet (or the FAT12/16 root)
+    bool_t is_root;
+    uint32_t key;
+
+    uint32_t ent_sec;               // the directory entry: sector, byte offset
+    uint16_t ent_off;
+    bool_t ent_dirty;               // size, cluster or time to be written
+
+    uint32_t next_chunk;            // the 2K chunk read() gives next
+
+    uint32_t last_ci;               // the last cluster looked up: index in
+    uint32_t last_cluster;          // the chain, and cluster number (0: none)
+
+    // getdents(): a long name being put together
+    uint8_t lfn_seq;
+    uint8_t lfn_sum;
+    uint16_t lfn_len;
+    char lfn[256];
+};
+
+typedef struct fat_file fat_file_t;
+
+#define FAT_ROOT_KEY    1
 
 /*
  * fat related code. See the doc:
