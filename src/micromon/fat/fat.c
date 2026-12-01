@@ -2060,6 +2060,230 @@ static int fat_chmod(vmp_t *mp, const char *name, mode_t mode) {
     return OK;
 }
 
+/*
+ * Is cluster dir (a directory) the directory 'ancestor', or inside it?
+ * Follows ".." up to the root.
+ */
+static int is_inside(vmp_t *mp, uint32_t dir, uint32_t ancestor) {
+    fat_fs_t *fs = FS(mp);
+
+    for (uint32_t n=0; n<fs->num_clusters; n++) {
+        uint8_t *p;
+
+        if ((dir == 0) || (dir == root_first(fs))) {
+            return NO;
+        }
+
+        if (dir == ancestor) {
+            return YES;
+        }
+
+        p = sector_ptr(mp, cluster_sector(fs, dir));
+        if (p == NULL) {
+            return NOT_OK;
+        }
+
+        p += ENT_SIZE;
+        if ((p[0] != '.') || (p[1] != '.')) {
+            return NO;              // no ".." to follow
+        }
+
+        dir = entry_cluster(fs, p);
+    }
+
+    return NO;
+}
+
+/*
+ * Rename 'from' to 'to'. Whatever is at 'to' is replaced, if it's the
+ * same kind of thing (and an empty directory, for a directory). A change
+ * of case alone ("readme.txt" to "ReadMe.txt") is a rename too.
+ */
+static int fat_rename(vmp_t *mp, const char *from, const char *to) {
+    fat_fs_t *fs = FS(mp);
+    uint32_t from_parent, to_parent, cluster, sec, old_key, new_key;
+    uint16_t off;
+    const char *leaf;
+    bool_t found, same, is_dir;
+    uint8_t saved[ENT_SIZE];
+    uint8_t first_bytes[(MAX_NAME / LFN_CHARS) + 2];
+    found_t f, t;
+    uint8_t *p;
+    int pos = 0;
+    vfile_t *file;
+
+    if (check_writable(mp) != OK) {
+        return NOT_OK;
+    }
+
+    if (walk(mp, from, &from_parent, &leaf, &f, &found) != OK) {
+        return NOT_OK;
+    }
+
+    if (found == NO) {
+        errno = ENOENT;
+        return NOT_OK;
+    }
+
+    // (walk() keeps the leaf in a static buffer: this one is used from now on)
+    if (walk(mp, to, &to_parent, &leaf, &t, &found) != OK) {
+        return NOT_OK;
+    }
+
+    memcpy(saved, f.ent, ENT_SIZE);
+    is_dir = (saved[11] & ATTR_DIR)?YES:NO;
+    cluster = entry_cluster(fs, saved);
+    same = ((found == YES) && (t.sec == f.sec) && (t.off == f.off))?YES:NO;
+
+    if ((same == YES) && (strcmp(f.name, leaf) == 0)) {
+        return OK;                  // nothing to do
+    }
+
+    // A directory can't go inside itself
+    if ((is_dir == YES) && (cluster != 0)) {
+        int inside = is_inside(mp, to_parent, cluster);
+
+        if (inside == NOT_OK) {
+            return NOT_OK;
+        }
+
+        if (inside == YES) {
+            errno = EINVAL;
+            return NOT_OK;
+        }
+    }
+
+    // Something else already called 'to'?
+    if ((found == YES) && (same == NO)) {
+        bool_t old_dir = (t.ent[11] & ATTR_DIR)?YES:NO;
+        uint32_t old_cluster = entry_cluster(fs, t.ent);
+
+        if ((is_dir == YES) && (old_dir == NO)) {
+            errno = ENOTDIR;
+            return NOT_OK;
+        }
+
+        if ((is_dir == NO) && (old_dir == YES)) {
+            errno = EISDIR;
+            return NOT_OK;
+        }
+
+        if (in_use(mp, entry_key(mp, t.sec, t.off)) == YES) {
+            errno = EBUSY;
+            return NOT_OK;
+        }
+
+        if ((old_dir == YES) && (old_cluster != 0)) {
+            found_t g;
+            int res = dir_scan(mp, old_cluster, not_empty_visitor, NULL, &g);
+
+            if (res == NOT_OK) {
+                return NOT_OK;
+            }
+
+            if (res == YES) {
+                errno = ENOTEMPTY;
+                return NOT_OK;
+            }
+        }
+
+        if ((dir_remove(mp, &t) != OK) || (free_chain(mp, old_cluster) != OK)) {
+            fat_sync(mp);
+            return NOT_OK;
+        }
+    }
+
+    /*
+     * Usually the new entry is made before the old one goes. A change of
+     * case alone has to free the old name first (its short name may be
+     * the one the new name wants), and puts it back if that fails.
+     */
+    if (same == YES) {
+        dir_pos_t run = f.run;
+
+        for (int i=0; i<f.run_len; i++) {
+            if ((p = dir_entry(mp, &run)) == NULL) {
+                return NOT_OK;
+            }
+
+            first_bytes[i] = p[0];
+            if (dir_advance(mp, &run) != OK) {
+                return NOT_OK;
+            }
+        }
+
+        if (dir_remove(mp, &f) != OK) {
+            return NOT_OK;
+        }
+    }
+
+    if (dir_add(mp, to_parent, leaf, saved[11], cluster, &sec, &off) != OK) {
+        int err = errno;
+
+        if (same == YES) {
+            dir_pos_t run = f.run;
+
+            for (int i=0; i<f.run_len; i++) {
+                if ((p = dir_entry(mp, &run)) != NULL) {
+                    p[0] = first_bytes[i];
+                    sector_written(mp);
+                }
+                dir_advance(mp, &run);
+            }
+        }
+
+        fat_sync(mp);
+        errno = err;
+        return NOT_OK;
+    }
+
+    // The new entry gets the old one's size and times
+    if ((p = sector_ptr(mp, sec)) == NULL) {
+        return NOT_OK;
+    }
+
+    p += off;
+    memcpy(&p[13], &saved[13], ENT_SIZE - 13);
+    if (sector_written(mp) != OK) {
+        return NOT_OK;
+    }
+
+    if ((same == NO) && (dir_remove(mp, &f) != OK)) {
+        fat_sync(mp);
+        return NOT_OK;
+    }
+
+    // Open copies (and the current directory) now have their entry here
+    old_key = entry_key(mp, f.sec, f.off);
+    new_key = entry_key(mp, sec, off);
+    while ((file = vfs_next_open_file(&pos)) != NULL) {
+        fat_file_t *ff = FF(file);
+
+        if ((file->mp == mp) && (file->fs == mp->fs_driver) && (ff->key == old_key)) {
+            ff->ent_sec = sec;
+            ff->ent_off = off;
+            ff->key = new_key;
+        }
+    }
+
+    // A directory that changed parents: its ".." (0 for the root)
+    if ((is_dir == YES) && (cluster != 0) && (from_parent != to_parent)) {
+        if ((p = sector_ptr(mp, cluster_sector(fs, cluster))) == NULL) {
+            return NOT_OK;
+        }
+
+        p += ENT_SIZE;
+        if ((p[0] == '.') && (p[1] == '.')) {
+            set_entry_cluster(p, (to_parent == root_first(fs))?0:to_parent);
+            if (sector_written(mp) != OK) {
+                return NOT_OK;
+            }
+        }
+    }
+
+    return fat_sync(mp);
+}
+
 // How big the filesystem is, and how much is free (for showmount)
 static int fat_statfs(vmp_t *mp, struct vfs_statfs *st) {
     fat_fs_t *fs = FS(mp);
@@ -2204,6 +2428,7 @@ int setup_vfs_fat_handler(vfs_fs_t *vfs) {
     vfs->api.fs.rmdir = fat_rmdir;
     vfs->api.fs.mkdir = fat_mkdir;
     vfs->api.fs.chmod = fat_chmod;
+    vfs->api.fs.rename = fat_rename;
     vfs->api.fs.statfs = fat_statfs;
 
     return OK;

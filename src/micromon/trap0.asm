@@ -101,6 +101,7 @@ trap0_call_table::
         dc.l    bios_rmdir
         dc.l    bios_chmod
         dc.l    bios_mkdir
+        dc.l    bios_rename
 t0ct_end     
 
         end

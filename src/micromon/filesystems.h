@@ -126,6 +126,7 @@ union vfs {
         int (*rmdir)(vmp_t *mp, const char *name);
         int (*mkdir)(vmp_t *mp, const char *name, mode_t mode);
         int (*chmod)(vmp_t *mp, const char *name, mode_t mode);
+        int (*rename)(vmp_t *mp, const char *from, const char *to);
         int (*statfs)(vmp_t *mp, struct vfs_statfs *st);
     } fs;
 };
@@ -215,6 +216,7 @@ int ext2_unlink(vmp_t *mp, const char *name);
 int ext2_rmdir(vmp_t *mp, const char *name);
 int ext2_mkdir(vmp_t *mp, const char *name, mode_t mode);
 int ext2_chmod(vmp_t *mp, const char *name, mode_t mode);
+int ext2_rename(vmp_t *mp, const char *from, const char *to);
 
 // ext2/e2dir.c
 int ext2_getdents(vfile_t *dir, struct dirent *out, int max_ents);

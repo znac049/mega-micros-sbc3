@@ -32,6 +32,7 @@ SOFTWARE.
 #include <bios.h>
 #include <extras.h>
 #include <errno.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 #include "micromon.h"
@@ -1344,6 +1345,65 @@ int bios_mkdir(const char *pathname, mode_t mode) {
     }
 
     return mp->fs_driver->api.fs.mkdir(mp, fs_path, mode);
+}
+
+/*
+ * Rename (or move) a file or directory within one filesystem. Moving
+ * between filesystems gives EXDEV: the caller copies and deletes instead.
+ * Whatever is at 'to' is replaced, as on Unix, if it is the same kind of
+ * thing (an empty directory, for a directory).
+ */
+int bios_rename(const char *from, const char *to) {
+    static char from_path[PATH_MAX];
+    static char to_path[PATH_MAX];
+    vmp_t *from_mp, *to_mp;
+    size_t from_len;
+    int res;
+
+    if ((path_for_change(from, &from_mp, from_path) == NOT_OK) ||
+        (path_for_change(to, &to_mp, to_path) == NOT_OK)) {
+        return NOT_OK;
+    }
+
+    // (Checked before EXDEV, so nobody copies a whole card and deletes it)
+    if ((from_path[0] == EOS) || (to_path[0] == EOS)) {
+        errno = EBUSY;              // the root directory of a mount
+        return NOT_OK;
+    }
+
+    if (from_mp != to_mp) {
+        errno = EXDEV;
+        return NOT_OK;
+    }
+
+    // A directory can't go inside itself
+    from_len = strlen(from_path);
+    if ((strncmp(to_path, from_path, from_len) == 0) && (to_path[from_len] == '/')) {
+        errno = EINVAL;
+        return NOT_OK;
+    }
+
+    if (from_mp->fs_driver->api.fs.rename == NULL) {
+        errno = EXDEV;              // copying and deleting still works
+        return NOT_OK;
+    }
+
+    res = from_mp->fs_driver->api.fs.rename(from_mp, from_path, to_path);
+
+    // The current directory, or one it's in, may have moved
+    if ((res == OK) && (cwd.open == YES) && (cwd.mp == from_mp)) {
+        bool_t no_case = (strcmp(from_mp->fs_driver->name, "fat") == 0)?YES:NO;
+        bool_t same = (no_case == YES)?(strncasecmp(cwd.path, from_path, from_len) == 0):
+                                       (strncmp(cwd.path, from_path, from_len) == 0);
+
+        if ((same == YES) && ((cwd.path[from_len] == EOS) || (cwd.path[from_len] == '/')) &&
+            (strlen(to_path) + strlen(&cwd.path[from_len]) < sizeof(cwd.path))) {
+            strcat(to_path, &cwd.path[from_len]);
+            strcpy(cwd.path, to_path);
+        }
+    }
+
+    return res;
 }
 
 // Set a file's permission bits (the low 12 bits of mode)

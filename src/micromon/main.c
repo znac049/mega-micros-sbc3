@@ -55,6 +55,7 @@ static command_t commands[] = {
     {"cd",          0, COMMAND, {handle_cd_command},        VEC},
     {"cftest",      0, COMMAND, {handle_cftest_command},    VEC},
     {"chmod",       0, COMMAND, {handle_chmod_command},     VEC},
+    {"copy",        0, COMMAND, {handle_copy_command},      VEC},
     {"cls",         0, COMMAND, {handle_cls_cmd},       VEC},
     {"dir",         0, COMMAND, {handle_dir_command},       VEC},
     {"disassemble", 3, COMMAND, {handle_disasm_command},    VEC},
@@ -66,6 +67,7 @@ static command_t commands[] = {
     {"mkdir",       0, COMMAND, {handle_mkdir_command},     VEC},
     {"probe",       3, COMMAND, {handle_probe_command},     VEC},
     {"pwd",         0, COMMAND, {handle_pwd_command},       VEC},
+    {"rename",      3, COMMAND, {handle_rename_command},    VEC},
     {"rm",          0, COMMAND, {handle_rm_command},        VEC},
     {"rmdir",       0, COMMAND, {handle_rmdir_command},     VEC},
     {"rtc",         3, COMMAND, {handle_rtc_command},       VEC},
@@ -93,6 +95,9 @@ static command_t commands[] = {
     {"dl",          2, ALIAS,   {.cmd = "longdump"},        VEC},
 
     {"ls",          2, ALIAS,   {.cmd = "dir"},             VEC},
+    {"cp",          2, ALIAS,   {.cmd = "copy"},            VEC},
+    {"mv",          2, ALIAS,   {.cmd = "rename"},          VEC},
+    {"move",        0, ALIAS,   {.cmd = "rename"},          VEC},
     {".",           0, ALIAS,   {.cmd = "source"},          VEC},
 
     {"=",           1, PREFIX,  {.cmd = "eval"},            STR},

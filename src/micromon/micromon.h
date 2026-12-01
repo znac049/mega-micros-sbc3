@@ -128,6 +128,15 @@ void handle_icache_cmd(int argc, char *argv[]);
 
 // rm_cmd.c
 void handle_rm_command(int argc, char *argv[]);
+void handle_copy_command(int argc, char *argv[]);
+
+// cmd/wildcard.c: file names on command lines
+void cmd_unescape(const char *in, char *out, size_t size, bool_t keep_escapes);
+bool_t cmd_has_wildcards(const char *s);
+void cmd_shown(const char *name, char *out, size_t size);
+int cmd_expand(const char *cmd, const char *arg, char ***names);
+void cmd_free_names(char **names, int count);
+void handle_rename_command(int argc, char *argv[]);
 void handle_rmdir_command(int argc, char *argv[]);
 void handle_chmod_command(int argc, char *argv[]);
 void handle_mkdir_command(int argc, char *argv[]);
@@ -209,6 +218,7 @@ int bios_unlink(const char *pathname);
 int bios_rmdir(const char *pathname);
 int bios_chmod(const char *pathname, mode_t mode);
 int bios_mkdir(const char *pathname, mode_t mode);
+int bios_rename(const char *from, const char *to);
 int bios_open(const char *pathname, int flags, mode_t mode);
 int bios_close(int fd);
 int bios_read(int fd, char *buff, size_t num_bytes);

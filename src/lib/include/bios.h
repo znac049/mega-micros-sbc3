@@ -52,8 +52,9 @@ SOFTWARE.
 #define BIOS_RMDIR          26     // delete an empty directory
 #define BIOS_CHMOD          27     // set a file's permissions
 #define BIOS_MKDIR          28     // make a directory
+#define BIOS_RENAME         29     // rename or move a file or directory
 
-#define NUM_BIOS_CALLS	    29
+#define NUM_BIOS_CALLS	    30
 
 
 

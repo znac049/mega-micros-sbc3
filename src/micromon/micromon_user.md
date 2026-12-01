@@ -72,6 +72,22 @@ Sets the permission bits of each **_<file>_** (or directory) to **_<octal mode>_
 On a FAT filesystem, which only has a read-only flag, a mode with no write bits sets that flag and any other mode clears it.
 
 
+### copy - copy files and directories
+#### Synopsis
+```
+copy [-r] [-v] <from> <to>
+copy [-r] [-v] <from> [<from> ...] <directory>
+```
+`cp` is another name for it.
+#### Details
+Copies **_<from>_** to **_<to>_**, on the same filesystem or another one (from the ROM disk to a Compact Flash card, or between an ext2 card and a FAT one). If the last name is a directory, each **_<from>_** is copied into it, keeping its name; with more than one **_<from>_**, it has to be.
+
+A file that's there already is overwritten. A new file gets the permissions of the one it's a copy of (on FAT, only whether it's read-only); its time is now, not the original's.
+
+Directories need **-r**, which copies everything in them. Copying a directory into itself (`copy -r src src/backup`) copies everything but the copy. **-v** names each file and directory as it's copied.
+
+Names can have wildcards in their last part and **\x** escapes, as for **rm**. As the command line is split at spaces, a space in a name is typed as **\x20**: `copy report.txt /cf1/My\x20Documents`.
+
 ### cls - clear the screen
 #### Synopsis
 ```
@@ -198,6 +214,22 @@ Makes each **_<directory>_**, with permissions 755. The directory it goes in mus
 ```
 pwd
 ```
+
+### rename - rename or move files and directories
+#### Synopsis
+```
+rename [-v] <from> <to>
+rename [-v] <from> [<from> ...] <directory>
+```
+It can be shortened to `ren`, and `mv` and `move` are other names for it.
+#### Details
+Renames **_<from>_** to **_<to>_**, or moves it to another directory. If the last name is a directory, each **_<from>_** is moved into it, keeping its name; with more than one **_<from>_**, it has to be.
+
+On the same filesystem nothing is copied, so moving a big directory is quick, and a file that's open can be renamed. Moving to another filesystem copies the file or directory (as **copy -r**), then deletes the original, but only if everything was copied.
+
+If **_<to>_** is there already, it is replaced, as long as it's the same kind of thing: a file for a file, and an empty directory for a directory. A directory can't be moved into itself, and the top directory of a mount can't be moved at all. On FAT, a change of case alone (`rename readme.txt ReadMe.txt`) works.
+
+If the current directory, or one it's in, is moved, **pwd** shows its new name. **-v** shows each move. Wildcards and escapes work as for **copy**.
 
 ### rm - delete files
 #### Synopsis
@@ -384,6 +416,7 @@ Most calls return 0 (`OK`) when they work and -1 (`NOT_OK`) when they fail. Call
 | 26 | BIOS_RMDIR | path | OK |
 | 27 | BIOS_CHMOD | path, mode | OK |
 | 28 | BIOS_MKDIR | path, mode | OK |
+| 29 | BIOS_RENAME | from, to | OK |
 
 #### 0: BIOS_PUTCHAR - send a character
 `int putchar(int port, int c)`
@@ -569,6 +602,11 @@ Sets the permissions of **path** to the low 12 bits of **mode** (the read, write
 `int mkdir(const char *path, mode_t mode)`
 
 Makes the directory **path**, with permissions **mode**. The directory it goes in must already exist (ENOENT), and **path** mustn't (EEXIST).
+
+#### 29: BIOS_RENAME - rename or move
+`int rename(const char *from, const char *to)`
+
+Renames **from** to **to**, which must be on the same filesystem (EXDEV otherwise: copy it, then delete the original, as the **rename** command does). Whatever is at **to** is replaced if it's the same kind of thing (an empty directory, for a directory): otherwise EISDIR, ENOTDIR or ENOTEMPTY. Moving a directory inside itself gives EINVAL, and the top directory of a mount EBUSY.
 
 ## Installing the monitor
 

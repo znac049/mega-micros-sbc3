@@ -27,6 +27,7 @@ LIBOBJECTS=clearerr.o \
 			putchar.o \
 			puts.o \
 			remove.o \
+			rename.o \
 			rewind.o \
 			snprintf.o \
 			sprintf.o \

@@ -342,6 +342,7 @@ int setup_vfs_ext2_handler(vfs_fs_t *vfs) {
     vfs->api.fs.rmdir = ext2_rmdir;
     vfs->api.fs.mkdir = ext2_mkdir;
     vfs->api.fs.chmod = ext2_chmod;
+    vfs->api.fs.rename = ext2_rename;
     vfs->api.fs.statfs = ext2_statfs;
 
     return OK;

@@ -96,6 +96,7 @@ int printf(const char *format, ...);
 int putchar(int c);
 int puts(const char *s);
 int remove(const char *pathname);
+int rename(const char *oldpath, const char *newpath);
 void rewind(FILE *file);
 int snprintf(char *buffer, size_t n, const char *fmt, ...);
 int sprintf(char *str, const char *format, ...);

@@ -540,3 +540,240 @@ int ext2_chmod(vmp_t *mp, const char *name, mode_t mode) {
 
     return OK;
 }
+
+
+/*
+ * The directory a new name would go in (*parent) and the name itself
+ * (leaf, with room for EXT2_MAX_LEN + 1). Everything but the last part
+ * of the path must exist.
+ */
+static int lookup_parent(vmp_t *mp, const char *name, uint32_t *parent, char *leaf) {
+    char path[PATH_MAX];
+    char *slash;
+    const char *base;
+
+    if (strlen(name) >= sizeof(path)) {
+        errno = ENAMETOOLONG;
+        return NOT_OK;
+    }
+
+    strcpy(path, name);
+    slash = strrchr(path, '/');
+    base = (slash == NULL)?path:(slash + 1);
+
+    if (slash == NULL) {
+        *parent = EXT2_ROOT_INO;
+    }
+    else {
+        char dir_name[EXT2_MAX_LEN + 1];
+        uint32_t grandparent;
+        ext2_inode_t inode;
+
+        *slash = EOS;
+        if (lookup(mp, path, &grandparent, parent, dir_name) != OK) {
+            return NOT_OK;
+        }
+
+        if (ext2_get_inode(mp, *parent, &inode) != OK) {
+            errno = EIO;
+            return NOT_OK;
+        }
+
+        if (!S_ISDIR(inode.i_mode)) {
+            errno = ENOTDIR;
+            return NOT_OK;
+        }
+    }
+
+    if ((base[0] == EOS) || (strcmp(base, ".") == 0) || (strcmp(base, "..") == 0)) {
+        errno = EINVAL;
+        return NOT_OK;
+    }
+
+    if (strlen(base) > EXT2_MAX_LEN) {
+        errno = ENAMETOOLONG;
+        return NOT_OK;
+    }
+
+    strcpy(leaf, base);
+    return OK;
+}
+
+// Point a directory's ".." at a new parent
+static bool_t dotdot_visitor(vmp_t *mp, uint8_t *ent, uint8_t *prev, void *arg) {
+    uint32_t *parent = (uint32_t *)arg;
+
+    (void)prev;
+
+    if ((le32(&ent[0]) == 0) || (ent[6] != 2) || (ent[8] != '.') || (ent[9] != '.')) {
+        return NO;
+    }
+
+    put_le32(&ent[0], *parent);
+    if (ext2_write_fs_block(mp) != OK) {
+        mp->block_in_buffer_valid = NO;
+        *parent = 0;                // tells the caller it failed
+    }
+
+    return YES;
+}
+
+// Add n to an inode's link count
+static int adjust_links(vmp_t *mp, uint32_t inode_num, int n) {
+    ext2_inode_t inode;
+
+    if (ext2_get_inode(mp, inode_num, &inode) != OK) {
+        errno = EIO;
+        return NOT_OK;
+    }
+
+    if ((n > 0) || (inode.i_links_count > 0)) {
+        inode.i_links_count += n;
+    }
+
+    inode.i_ctime = ext2_now();
+
+    return ext2_put_inode(mp, inode_num, &inode);
+}
+
+static uint8_t file_type_of(uint16_t mode) {
+    switch (mode & S_IFMT) {
+    case S_IFDIR:   return EXT2_FT_DIR;
+    case S_IFCHR:   return EXT2_FT_CHRDEV;
+    case S_IFBLK:   return EXT2_FT_BLKDEV;
+    case S_IFIFO:   return EXT2_FT_FIFO;
+    case S_IFLNK:   return EXT2_FT_SYMLINK;
+    case S_IFSOCK:  return EXT2_FT_SOCK;
+    default:        return EXT2_FT_REG_FILE;
+    }
+}
+
+/*
+ * Rename 'from' to 'to'. Whatever is at 'to' is replaced, if it's the
+ * same kind of thing (and an empty directory, for a directory). The VFS
+ * has checked that a directory isn't being moved inside itself.
+ */
+int ext2_rename(vmp_t *mp, const char *from, const char *to) {
+    char from_leaf[EXT2_MAX_LEN + 1];
+    char to_leaf[EXT2_MAX_LEN + 1];
+    uint32_t from_parent, inode_num, to_parent, old_inode;
+    ext2_inode_t inode, old;
+    bool_t is_dir;
+    int res = OK;
+
+    if (check_writable(mp) != OK) {
+        return NOT_OK;
+    }
+
+    if ((lookup(mp, from, &from_parent, &inode_num, from_leaf) != OK) ||
+        (lookup_parent(mp, to, &to_parent, to_leaf) != OK)) {
+        return NOT_OK;
+    }
+
+    if (ext2_get_inode(mp, inode_num, &inode) != OK) {
+        errno = EIO;
+        return NOT_OK;
+    }
+
+    is_dir = S_ISDIR(inode.i_mode)?YES:NO;
+
+    // Something already called 'to'?
+    old_inode = e2_search(mp, to_parent, to_leaf, NULL);
+    if (old_inode == inode_num) {
+        return OK;                  // the same thing (or another link to it)
+    }
+
+    if (old_inode != 0) {
+        bool_t not_empty;
+
+        if (ext2_get_inode(mp, old_inode, &old) != OK) {
+            errno = EIO;
+            return NOT_OK;
+        }
+
+        if ((is_dir == YES) && !S_ISDIR(old.i_mode)) {
+            errno = ENOTDIR;
+            return NOT_OK;
+        }
+
+        if ((is_dir == NO) && S_ISDIR(old.i_mode)) {
+            errno = EISDIR;
+            return NOT_OK;
+        }
+
+        if (in_use(mp, old_inode) == YES) {
+            errno = EBUSY;
+            return NOT_OK;
+        }
+
+        if (is_dir == YES) {
+            if (scan_dir(mp, old_inode, not_empty_visitor, NULL, &not_empty) != OK) {
+                return NOT_OK;
+            }
+
+            if (not_empty == YES) {
+                errno = ENOTEMPTY;
+                return NOT_OK;
+            }
+        }
+
+        // Out with the old
+        if (remove_dirent(mp, to_parent, to_leaf) != OK) {
+            return NOT_OK;
+        }
+
+        if (is_dir == YES) {
+            res = adjust_links(mp, to_parent, -1);
+            if (release_inode(mp, old_inode, &old) != OK) {
+                res = NOT_OK;
+            }
+        }
+        else if (old.i_links_count > 1) {
+            old.i_links_count--;
+            old.i_ctime = ext2_now();
+            res = ext2_put_inode(mp, old_inode, &old);
+        }
+        else {
+            res = release_inode(mp, old_inode, &old);
+        }
+
+        if (res != OK) {
+            ext2_sync(mp);
+            return NOT_OK;
+        }
+    }
+
+    /*
+     * The new name goes in before the old one comes out: if the power
+     * goes in between, e2fsck finds two names and fixes the link count.
+     */
+    if (ext2_add_dirent(mp, to_parent, to_leaf, inode_num, file_type_of(inode.i_mode)) != OK) {
+        ext2_sync(mp);
+        return NOT_OK;
+    }
+
+    if (remove_dirent(mp, from_parent, from_leaf) != OK) {
+        ext2_sync(mp);
+        return NOT_OK;
+    }
+
+    // A directory that changed parents: its ".." and both parents' links
+    if ((is_dir == YES) && (from_parent != to_parent)) {
+        uint32_t new_parent = to_parent;
+        bool_t found;
+
+        if ((scan_dir(mp, inode_num, dotdot_visitor, &new_parent, &found) != OK) || (new_parent == 0)) {
+            res = NOT_OK;
+        }
+
+        if ((adjust_links(mp, to_parent, 1) != OK) || (adjust_links(mp, from_parent, -1) != OK)) {
+            res = NOT_OK;
+        }
+    }
+
+    if (ext2_sync(mp) != OK) {
+        res = NOT_OK;
+    }
+
+    return res;
+}
