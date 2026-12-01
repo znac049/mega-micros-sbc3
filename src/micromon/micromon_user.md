@@ -285,6 +285,14 @@ vlink -b elf32m68k -T/cf0/lib/program.ld -L/cf0/lib -o ${1} /cf0/lib/crt0.o ${1}
 ```
 `source -e build.scr hello` assembles and links hello.s, and stops if vasm fails.
 
+A script whose first line starts with **#!** can also be run by name, like a program: it's looked for in the current directory, then in **/bin** on each mount. `build hello` runs `source <path of build> hello`. Options for **source** can follow the **#!**, with or without the word **source**:
+```
+#!source -e
+# build: assemble and link ${1}.s
+...
+```
+A **#!** line with anything else on it, such as `#!/bin/sh`, is refused, so a script for another system isn't run by mistake.
+
 ### ser1 | ser2
 #### Synopsis
 ```

@@ -241,6 +241,74 @@ static int find_command_on_disk(char *cmdline, char *name) {
     return NOT_OK;
 }
 
+/*
+ * Run a script found on disk, as source would: "name a b" runs
+ * "source <path> a b". The first line, "#!", can give source's options
+ * after it, with or without the word "source" first:
+ *
+ *   #!source -e
+ *   #! -e -x
+ *
+ * Anything else on that line is an error, so a script written for
+ * another system's shell isn't run by mistake.
+ */
+static void run_script(const char *path, char *cmdline) {
+    char first[MAX_LINE];
+    char *argv[MAX_ARGS];
+    char *opts[MAX_ARGS];
+    char *src_argv[MAX_ARGS];
+    int argc, nopts, n = 0;
+    FILE *fp;
+
+    fp = fopen(path, "r");
+    if ((fp == NULL) || (fgets(first, sizeof(first), fp) == NULL)) {
+        if (fp != NULL) {
+            fclose(fp);
+        }
+
+        command_failed();
+        printk("%s: can't read the script\n", path);
+        return;
+    }
+
+    fclose(fp);
+
+    first[strcspn(first, "\r\n")] = EOS;
+
+    // The options on the "#!" line
+    nopts = split_str(&first[2], ' ', opts, MAX_ARGS);
+    for (int i=0; i<nopts; i++) {
+        if (opts[i][0] == EOS) {
+            continue;                       // spaces
+        }
+
+        if ((n == 0) && ((strcmp(opts[i], "source") == 0) || (strcmp(opts[i], ".") == 0))) {
+            continue;
+        }
+
+        if (opts[i][0] != '-') {
+            command_failed();
+            printk("%s: not a monitor script (\"%s\" on its #! line)\n", path, opts[i]);
+            return;
+        }
+
+        if (n < MAX_ARGS - 2) {
+            src_argv[++n] = opts[i];
+        }
+    }
+
+    // source [options] <path> [the arguments it was given]
+    src_argv[0] = "source";
+    src_argv[++n] = (char *)path;
+
+    argc = split_str(cmdline, ' ', argv, MAX_ARGS);
+    for (int i=1; (i < argc) && (n < MAX_ARGS - 1); i++) {
+        src_argv[++n] = argv[i];
+    }
+
+    handle_source_command(n + 1, src_argv);
+}
+
 // Run one command line: a built-in command, or a program found on disk
 void handle_command(char *cmdline) {
     command_t *cmd;
@@ -280,7 +348,8 @@ void handle_command(char *cmdline) {
         et = find_exe_format(fd);
         switch (et) {
             case EX_SCRIPT:
-                printk("It's a script!\n");
+                close(fd);
+                run_script(path, cmdline);
                 break;
 
             case EX_ELF:
@@ -305,6 +374,8 @@ void handle_command(char *cmdline) {
 
             case EX_NONE:
             default:
+                close(fd);
+                command_failed();
                 printk("Unknown executable type for '%s'\n", cmdstr);
                 break;
         }
