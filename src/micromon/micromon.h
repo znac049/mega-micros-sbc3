@@ -39,6 +39,7 @@ SOFTWARE.
 #include "sh1107.h"
 #include "ds1307.h"
 #include "hex_display.h"
+#include "filetype.h"
 
 #define MAX_LINE 512
 #define MAX_ARGS 32
@@ -131,8 +132,17 @@ void handle_rmdir_command(int argc, char *argv[]);
 void handle_chmod_command(int argc, char *argv[]);
 void handle_mkdir_command(int argc, char *argv[]);
 
+
 // cat_cmd.c
 void handle_cat_command(int argc, char *argv[]);
+
+
+// cftest_cmd.c
+void handle_cftest_command(int argc, char *argv[]);
+
+
+// cls_cmd.c
+void handle_cls_cmd(int argc, char *argv[]);
 
 
 // cpu.c
@@ -168,6 +178,7 @@ void handle_longdump_command(int argc, char *argv[]);
 
 
 // elf.c
+int is_elf(int fd);
 int load_elf(int fd, uint32_t *entry);
 
 
@@ -175,10 +186,6 @@ int load_elf(int fd, uint32_t *entry);
 uint16_t le16(const uint8_t *p);
 uint32_t le32(const uint8_t *p);
 uint64_t le64(const uint8_t *p);
-
-
-// cftest_cmd.c
-void handle_cftest_command(int argc, char *argv[]);
 
 
 // e2test_cmd.c
@@ -208,6 +215,10 @@ int bios_read(int fd, char *buff, size_t num_bytes);
 off_t bios_seek(int fd, off_t offset, int whence);
 size_t bios_write(int fd, const char *buff, size_t num_bytes);
 ssize_t bios_getdents(int fd, void *dirp, size_t count);
+
+
+// filetype.c
+executable_type_t find_exe_format(int fd);
 
 
 // go_cmd.c

@@ -163,6 +163,34 @@ static int check_segment(int index, const elf32_phdr_t *ph, uint32_t file_size) 
     return OK;
 }
 
+
+/* 
+ * Does a file look like it's a big-endian m68k ELF file
+ */
+
+int is_elf(int fd) {
+    elf32_ehdr_t eh;
+    off_t file_size;
+
+    file_size = lseek(fd, 0, SEEK_END);
+    if (file_size == NOT_OK) {
+        return NO;
+    }
+
+    if ((file_size < (off_t)sizeof(eh)) || (read_at(fd, 0, &eh, sizeof(eh)) == NOT_OK)) {
+        return NO;
+    }
+
+    if (check_header(&eh) == NOT_OK) {
+        return NO;
+    }
+
+    lseek(fd, 0, SEEK_SET);
+
+    return YES;
+}
+
+
 /*
  * Load a big-endian m68k ELF executable from an open file.
  *

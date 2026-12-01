@@ -55,6 +55,7 @@ static command_t commands[] = {
     {"cd",          0, COMMAND, {handle_cd_command},        VEC},
     {"cftest",      0, COMMAND, {handle_cftest_command},    VEC},
     {"chmod",       0, COMMAND, {handle_chmod_command},     VEC},
+    {"cls",         0, COMMAND, {handle_cls_cmd},       VEC},
     {"dir",         0, COMMAND, {handle_dir_command},       VEC},
     {"disassemble", 3, COMMAND, {handle_disasm_command},    VEC},
     {"e2test",      0, COMMAND, {handle_e2test_command},    VEC},
@@ -153,6 +154,7 @@ static void print_help(void) {
     printk("  cd <path>\n");
     printk("  cftest <drive> <sector>\n");
     printk("  chmod <octal mode> <file> ...\n");
+    printk("  cls\n");
     printk("  e2test <mount>\n");
     printk("  dir [ <path> ]\n");
     printk("  disassemble <address>\n");
@@ -264,6 +266,7 @@ void handle_command(char *cmdline) {
         uint32_t entry;
         char *argv[MAX_ARGS];
         int argc;
+        executable_type_t et;
 
         // It's not a builtin command. Search the disk
         char path[PATH_MAX];
@@ -274,22 +277,38 @@ void handle_command(char *cmdline) {
             return;
         }
 
-        res = load_elf(fd, &entry);
-        close(fd);
+        et = find_exe_format(fd);
+        switch (et) {
+            case EX_SCRIPT:
+                printk("It's a script!\n");
+                break;
 
-        if (res == NOT_OK) {
-            command_failed();
-            printk("%s: not loaded\n", path);
-            return;
+            case EX_ELF:
+                res = load_elf(fd, &entry);
+                close(fd);
+
+                if (res == NOT_OK) {
+                    command_failed();
+                    printk("%s: not loaded\n", path);
+                    return;
+                }
+            
+                // The program is told where it was found (argv[0] is the full
+                // path), and 'go' on its own will re-run it
+                snprintf(program_name, sizeof(program_name), "%s", path);
+                go_address = entry;
+                argc = split_str(cmdline, ' ', argv, MAX_ARGS);
+                argv[0] = program_name;
+                go_run(argc, argv);
+                
+                break;
+
+            case EX_NONE:
+            default:
+                printk("Unknown executable type for '%s'\n", cmdstr);
+                break;
         }
-    
-        // The program is told where it was found (argv[0] is the full
-        // path), and 'go' on its own will re-run it
-        snprintf(program_name, sizeof(program_name), "%s", path);
-        go_address = entry;
-        argc = split_str(cmdline, ' ', argv, MAX_ARGS);
-        argv[0] = program_name;
-        go_run(argc, argv);
+
     }
     else {
         /* 

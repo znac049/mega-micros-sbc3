@@ -40,8 +40,8 @@ int measure_cpu_clock(void) {
         count++;
     }
 
-    printk("Raw CPU speed count is %u\n");
+    printk("Raw CPU speed count is %u\n", count);
 
-    return count / 1780;
+    return count / 150;
 }
 
