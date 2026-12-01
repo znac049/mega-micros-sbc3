@@ -37,8 +37,8 @@ SOFTWARE.
 #define PAD_COL 45
 
 static int major = 0;
-static int minor = 6;
-static int MAGIC_BUILD_NUMBER = 106;
+static int minor = 7;
+static int MAGIC_BUILD_NUMBER = 1;
 
 
 uint32_t ram_low_size;
@@ -135,7 +135,7 @@ static void pr_banner(void) {
     cursor_home();
     clear_screen();
     printk("Mega-680x0 Computer System\n");
-    printk("MicroMon System ROM V%d.%d_%03d starting.\n", major, minor, MAGIC_BUILD_NUMBER);
+    printk("Mega-DOS System ROM V%d.%d_%03d starting.\n", major, minor, MAGIC_BUILD_NUMBER);
  
  
     /* Hardware info */
