@@ -35,7 +35,7 @@
 #
 # The trees are emptied and refilled each time, so a program taken off a
 # disk (or removed) doesn't linger on it. romdisk's tree is filled here,
-# but its image is made by micromon's Makefile, as it goes in the ROM.
+# but its image is made by Mega-DOS's Makefile, as it goes in the ROM.
 
 ifndef MEGA_MICROS_DIR
 $(error ERROR: MEGA_MICROS_DIR not set)

@@ -8,12 +8,12 @@
 #   2. programs   - the programs in src/diskimages, installed onto the
 #                   trees of the disks they go on
 #   3. images     - an ext2 image of each disk but romdisk
-#   4. monitor    - micromon, plus the romdisk image made from its tree
+#   4. monitor    - Mega-DOS, plus the romdisk image made from its tree
 #
 #   make            build all of them, in order
 #   make rebuild    clean, then build everything from scratch
 #   make clean      clean them all
-#   make scp        build, then make the ROM image and copy it (micromon's scp)
+#   make scp        build, then make the ROM image and copy it (Mega-DOS's scp)
 #
 # src/diskimages/disks.mk lists the disks and their sizes.
 #
@@ -27,7 +27,7 @@ export MEGA_MICROS_DIR
 
 LIB_DIR      = src/lib
 DISKS_DIR    = src/diskimages
-MONITOR_DIR  = src/micromon
+MONITOR_DIR  = src/mega-dos
 
 .PHONY: all lib programs images monitor clean rebuild scp
 

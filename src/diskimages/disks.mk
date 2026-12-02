@@ -30,7 +30,7 @@
 #
 # A program that doesn't set DISKS goes on DEFAULT_DISKS.
 #
-# romdisk is special: micromon's Makefile builds its image, sized to fit
+# romdisk is special: Mega-DOS's Makefile builds its image, sized to fit
 # in the ROM after the monitor. Every other disk listed here gets an image
 # of its own, images/<disk>.img, of DISK_SIZE_<disk> MB.
 #
@@ -60,7 +60,7 @@ STRIP_KEEP_romdisk  := dt_blob_start _dt_blob_start
 
 DISK_STRIP := m68k-linux-gnu-strip
 
-# The disks that micromon puts in the ROM, rather than in images/
+# The disks that Mega-DOS puts in the ROM, rather than in images/
 ROM_DISKS := romdisk
 
 IMAGE_DISKS := $(filter-out $(ROM_DISKS),$(ALL_DISKS))

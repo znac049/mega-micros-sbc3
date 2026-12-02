@@ -18,9 +18,9 @@ built/*
 SystemROM/*
 libs_in_waiting
 musl-1.2.6
-src/monitors/micromon/micromon.part1
+src/mega-dos/micromon.part1
 src/romdisk/sayhi/sayhi
-src/micromon/romdisk/passwd
+src/mega-dos/romdisk/passwd
 src/elftools/ed
 src/elftools/sayhi
 
