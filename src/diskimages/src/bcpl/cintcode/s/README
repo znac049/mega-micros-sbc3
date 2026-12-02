@@ -1,0 +1,3 @@
+Scripts for the c command (c bc echo, say). Run them from the bcpl
+directory: they compile com/<file>.b into cin/<file> (bc) and
+sysb/<file>.b into cin/syscin/<file> (bs).
