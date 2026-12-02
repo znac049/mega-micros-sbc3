@@ -37,6 +37,8 @@ SOFTWARE.
 #define TICKS_PER_SECOND 1000
 
 static int calculated_xsum = 0;
+static uint32_t data_records = 0;       // S1/S2/S3 records read, for S5/S6 to check
+static uint32_t bad_records = 0;
 
 static inline int hexval(char c) {
     if (('0' <= c) && (c <= '9')) {
@@ -129,17 +131,14 @@ static int load_single_srec(void) {
 
     // printk("Is '%c' (%d) the start of a valid S-Record?\n", isalnum(c)?c:'.', c);
 
-    if (c == '\n') {
-        // possibly a dangling newline from TeraTerm
+    // Line endings can be CR, LF or CR LF: skip what's left of the last one
+    while ((c == '\n') || (c == '\r') || (c == ' ') || (c == '\t')) {
         c = kgetchar();
-        // printk("Skipped newline, now we have '%c' (%d)\n", isalnum(c)?c:'.', c);
     }
 
     if (c != 'S') {
         // Skip the line
-
-        // printk("Skipping garbage line\n");
-        while (c != '\r') {
+        while ((c != '\r') && (c != '\n')) {
             c = kgetchar();
         }
 
@@ -202,10 +201,11 @@ static int load_single_srec(void) {
                     HEXL0(address);
                 }
 
+                data_records++;
                 if (read_data(address, count-3) == OK) {
                     if (compare_xsums() != OK) {
                         printk(" (failed checksum)");
-                        res = -1;
+                        res = NOT_OK;
                     }
                 }
                 else {
@@ -229,6 +229,7 @@ static int load_single_srec(void) {
                     HEXL0(address);
                 }
                 
+                data_records++;
                 if (read_data(address, count-4) == OK) {
                     if (compare_xsums() != OK) {
                         printk(" (failed checksum)");
@@ -256,6 +257,7 @@ static int load_single_srec(void) {
                     HEXL0(address);
                 }
                 
+                data_records++;
                 if (read_data(address, count-5) == OK) {
                     if (compare_xsums() != OK) {
                         printk(" (failed checksum)");
@@ -269,23 +271,31 @@ static int load_single_srec(void) {
             break;
 
         case '5':
-            // Record count
-            count = get_hex_bytes(2, &count_error);
-            address = (uint8_t *)get_hex_bytes(8, &address_error);
+        case '6': {
+            // Record count: how many S1/S2/S3 records there were (16 or 24 bits)
+            int digits = (c == '5')?4:6;
+            uint32_t expected;
 
-            if (count_error || address_error || count != 3) {
+            count = get_hex_bytes(2, &count_error);
+            expected = (uint32_t)get_hex_bytes(digits, &address_error);
+
+            if (count_error || address_error || (count != (size_t)(digits / 2) + 1)) {
                 printk("\nProblem reading count/address part of record\n");
                 res = NOT_OK;
             }
+            else if (compare_xsums() != OK) {
+                printk("\nRecord count: bad checksum\n");
+                res = NOT_OK;
+            }
+            else if (expected != data_records) {
+                printk("\nRecord count is %u, but %u data records arrived\n", expected, data_records);
+                res = NOT_OK;
+            }
             else {
-                printk("\nRecord count is: %d", address);
-                if (compare_xsums() != OK) {
-                    printk(" (bad checksum)");
-                    res = NOT_OK;
-                }
-                kputchar('\n');
+                printk("\nRecord count is %u: all there\n", expected);
             }
             break;
+        }
 
         case '9':
             // Termination record - 16-bit address
@@ -358,18 +368,24 @@ static int load_single_srec(void) {
             break;
     }
 
+    // The last record: don't wait for a line ending that may never come
+    if (res == DONE) {
+        return res;
+    }
+
     c = kgetchar();
 
-    // Skip any remaining chars
-    while (c != '\r') {
-        if (c == '\r') {
-            return res;
-        }
-        else if (!isspace(c)) {
+    // Skip any remaining chars, up to the end of the line (CR or LF)
+    while ((c != '\r') && (c != '\n')) {
+        if (!isspace(c)) {
             res = NOT_OK;
         }
 
         c = kgetchar();
+    }
+
+    if (res == NOT_OK) {
+        bad_records++;
     }
 
     return res;
@@ -425,11 +441,20 @@ void handle_load_command(int argc, char *argv[]) {
     clean_heap(LOADED_PROGRAM_OWNER);
     program_stack_size = 0;
 
+    data_records = 0;
+    bad_records = 0;
+
     printk("Reading...\n");
     status = load_single_srec();
     while (status != DONE) {
         status = load_single_srec();
     }
 
-    printk("Data loaded ok\n");
+    if (bad_records == 0) {
+        printk("Data loaded ok\n");
+    }
+    else {
+        command_failed();
+        printk("%u record%s had errors: the data loaded may be wrong\n", bad_records, (bad_records == 1)?"":"s");
+    }
 }
