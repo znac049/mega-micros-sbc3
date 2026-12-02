@@ -453,6 +453,9 @@ void main(void) {
 
         if (kgets(cmdline) != NULL) {
             printk("\r");
+
+            // A break that arrived while nothing was running is forgotten
+            break_requested = NO;
             handle_command(cmdline);
         }
     }

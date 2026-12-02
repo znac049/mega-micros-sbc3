@@ -181,6 +181,8 @@ go [ <address> ]
 #### Details
 Transfers control to a user program. If **_<address>_** is omitted, the load address from the last **_load_** command is used.
 
+A running program can be stopped by sending a **break** on the console port (see [Stopping a program](#stopping-a-program)).
+
 ### icache - control the instruction cache
 #### Synopsis
 ```
@@ -344,6 +346,21 @@ A few things differ, because FAT is a simpler filesystem:
 - The root directory of FAT12 and FAT16 has a fixed number of entries (usually 512, fewer with long names), so it can fill up while there is still space on the disk. Subdirectories, and the root on FAT32, grow as needed.
 - Sectors can be 512, 1024 or 2048 bytes; filesystems with 4096-byte sectors aren't mounted.
 - There is no journal, as with ext2: if the board is reset while writing, run a check (`fsck.fat`, or `chkdsk` on Windows) on the card.
+
+## Stopping a program
+Sending a **break** on the console port (DUART port A) stops whatever program is running and brings you back to the prompt, with `*** Break`. The program ends as though it had called `exit(130)`, as a Ctrl-C does in a Unix shell: its files are closed and its memory freed, and a script that ran it stops (whether or not it was run with **-e**), saying where. A break at the prompt, with nothing running, does nothing.
+
+How to send a break depends on the terminal program:
+
+| Terminal | Break |
+|---|---|
+| minicom | Ctrl-A F |
+| picocom | Ctrl-A Ctrl-\\ |
+| screen | Ctrl-A b |
+| PuTTY | right-click the title bar, Special Command, Break |
+| Tera Term | Alt-B |
+
+If the program is in the middle of a BIOS call (writing a file, say), the call finishes first, so a filesystem isn't left half-changed; one that's waiting for console input gives up straight away. A program that has turned interrupts off (SR $2700) can't be stopped this way, and anything it changed itself (exception vectors, devices) stays changed; nor are its **atexit()** functions run.
 
 ## BIOS calls
 

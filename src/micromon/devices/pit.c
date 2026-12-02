@@ -38,7 +38,10 @@ static unsigned int saved_pit_counter=0;
 static volatile unsigned int pit_ticks = 0;
 static volatile unsigned int seconds_ticks = 0;
 
-ISR pit_isr_handler(void) {
+// Called by pit_irq_entry (break_entry.asm), which handles the exception frame
+void pit_service(void);
+
+void pit_service(void) {
     static uint8_t led_blink_counter = 0;
 
     pit_ticks++;
@@ -66,7 +69,7 @@ void _claim_pit(void) {
     DISABLE_IRQS();
 
     saved_pit_isr = get_isr_handler(pit_ivr);
-    set_isr_handler(pit_ivr, (unsigned int)pit_isr_handler);
+    set_isr_handler(pit_ivr, (unsigned int)pit_irq_entry);
 
     // WIth a 10MHz clock, this will generate 1mS interrupts
     saved_pit_counter = pit_set_counter(10000/32);

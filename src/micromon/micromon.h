@@ -242,6 +242,19 @@ int call_on_stack(uint32_t fn, int argc, char *argv[], void *stack_top);
  * the program's own code and data, which stay claimed after it exits, so
  * that 'go' can run it again, until the next program is loaded.
  */
+// break.c: stopping a program with a break on the console
+#define EXIT_BREAK              130     // a stopped program's exit status, as for Ctrl-C in a shell
+extern volatile bool_t break_requested;
+extern volatile bool_t program_running;
+extern volatile uint32_t program_traps;
+void break_received(void);
+bool_t break_waiting(void);
+void program_break(void) __attribute__((noreturn));
+void duart_irq_entry(void);
+void pit_irq_entry(void);
+int break_abort_now(uint32_t return_pc);
+int break_abort_after_trap(void);
+
 #define MONITOR_PID             1
 #define PROGRAM_PID             2
 #define LOADED_PROGRAM_OWNER    3

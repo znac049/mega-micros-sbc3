@@ -87,8 +87,11 @@ static inline void handle_channel_irq(uint8_t interrupt_status_reg, kduart_port_
         // if (status & SR_RX_READY) {
             uint8_t ch = *channel->data_reg;
 
-           // Any of the error bits set?
-            if (status & 0xf0) {
+           // A break on the console: drop its null, and stop the program
+            if ((status & SR_RECEIVED_BREAK) && (channel == &channel_a)) {
+                break_received();
+            }
+            else if (status & 0xf0) {
                 // discard the character and set an error led
                 *duart_opr_set = 0x40;
             }
@@ -127,7 +130,10 @@ static inline void handle_channel_irq(uint8_t interrupt_status_reg, kduart_port_
     }
 }
 
-static ISR duart_irq_handler (void) {
+// Called by duart_irq_entry (break_entry.asm), which handles the exception frame
+void duart_service(void);
+
+void duart_service(void) {
     register uint8_t interrupt_status_reg = *duart_isr;
 
     handle_channel_irq(interrupt_status_reg, &channel_a);
@@ -340,7 +346,7 @@ void setup_duart(int is_xr) {
 
     // Interrupt handler
     *duart_ivr = DUART_VECTOR_NUMBER;
-    set_isr_handler(DUART_VECTOR_NUMBER, (unsigned int)duart_irq_handler);
+    set_isr_handler(DUART_VECTOR_NUMBER, (unsigned int)duart_irq_entry);
 
     init_duart_channel(&channel_b);
     init_duart_channel(&channel_a);
@@ -365,9 +371,11 @@ static int buffered_rx_char(kduart_port_t *channel) {
     lock_state_t sr;
     int ch;
 
-    // Wait for a character to appear in the buffer
+    // Wait for a character to appear in the buffer (or a break, to stop a program)
      while (channel->rx_count == 0) {
-        ;
+        if (break_waiting() == YES) {
+            return -1;
+        }
      }
 
      LOCK(sr);

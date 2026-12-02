@@ -33,6 +33,7 @@ trap0_handler::
                                         ;  +4 bytes for RA
                                         ; =68 bytes total
 
+        addq.l  #1,program_traps        ; (see break.c)
         clr.l   errno                   ; Clear errno
 
         move.l  68(sp),d0               ; arguments to the trap0 C function - system call number
@@ -65,6 +66,18 @@ t0h_bad_num
         move.l  #-1,d0
 
 t0h_done
+        ; A break while the program was in a BIOS call stops it as the
+        ; outermost call returns: the RTE goes to break_abort instead
+        subq.l  #1,program_traps
+        bne.s   t0h_return
+        move.l  d0,-(sp)
+        jsr     break_abort_after_trap
+        tst.l   d0
+        movem.l (sp)+,d0                ; (movem leaves the flags alone)
+        beq.s   t0h_return
+        move.l  #break_abort,58(sp)     ; the frame's PC, past the 56 saved bytes
+
+t0h_return
         movem.l (sp)+,d1-d7/a0-a6
         rte
 

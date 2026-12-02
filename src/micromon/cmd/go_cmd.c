@@ -85,7 +85,10 @@ static int do_the_business(int argc, char *argv[]) {
     if (go_res == 0) {
         // First call - invoke the user program
         // printk("Launching code at 0x%08x\n", go_address);
+        program_traps = 0;
+        program_running = YES;
         return_code = call_on_stack(go_address, argc, argv, (uint8_t *)stack + stack_size);
+        program_running = NO;
         if (return_code) {
             printk("\n---\nSHOULDN'T HAPPEN: User code exited with %d\n", return_code);
         }
@@ -101,6 +104,10 @@ static int do_the_business(int argc, char *argv[]) {
 
         return_code = program_exit_code;
     }
+
+    // exit() (or a break) leaves by longjmp, maybe from inside a BIOS call
+    program_running = NO;
+    program_traps = 0;
 
     for (int i=0; i<STACK_GUARD_LONGS; i++) {
         if (stack[i] != STACK_GUARD_FILL) {

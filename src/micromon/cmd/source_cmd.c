@@ -225,6 +225,13 @@ void handle_source_command(int argc, char *argv[]) {
 
         line_num++;
 
+        // A break stops every script (the prompt forgets it)
+        if (break_requested == YES) {
+            printk("%s:%d: stopped: break\n", argv[first], line_num);
+            status = NOT_OK;
+            break;
+        }
+
         // A line that didn't fit
         if ((len == MAX_LINE - 1) && (line[len - 1] != '\n')) {
             printk("%s:%d: line too long\n", argv[first], line_num);

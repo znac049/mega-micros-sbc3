@@ -96,6 +96,8 @@ SOFTWARE.
 #define GLOBAL_ISR_TXRDY_B 0x10
 #define GLOBAL_ISR_RXRDY_B 0x20
 
+#define SR_RECEIVED_BREAK   0x80    // in a channel's SR: this character is a break
+
 #define ISR_TX_READY    0x01
 #define ISR_RX_READY    0x02
 
