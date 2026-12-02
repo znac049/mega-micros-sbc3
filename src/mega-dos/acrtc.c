@@ -1,0 +1,522 @@
+/*
+MIT License
+
+Copyright (c) 2026 Bob Green
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
+
+/*
+ * Start-up for the ACRTC-3 video card: VGA 640x480 in 16 colours, and a
+ * "proof of life" screen.
+ *
+ * The card (schematic ACRTC-3 rev 1.0):
+ *
+ *   HD63484 ACRTC (IC2)   at $AA0000: RS = A1, so $AA0000 is the address
+ *                         register (write) / status (read) and $AA0002 the
+ *                         data register. 16-bit accesses only.
+ *   HD63485 GMIC (IC3)    the DRAM controller. It makes the ACRTC's 2CLK
+ *                         from the 25.175MHz dot clock, and is strapped for
+ *                         dual access (DAM high).
+ *   HD63486 GVAC x 2      shift the pixels out: 64-bit memory (16 x 64Kx4
+ *   (IC11, IC20)          DRAMs, 512KB), 4 bits per pixel, so 16 pixels for
+ *                         each display access.
+ *   KDA0476 RAMDAC (IC10) at $A90000: RS0 = A1, RS1 = A2, data on D0-D7.
+ *                         The pixel's 4 bits are P0-P3 (P4-P7 are tied low).
+ *
+ * The register values are the ones Steve Crompton's monitor (system ROM
+ * v2.05) uses for its 640x480 16-colour mode, which works on this card.
+ *
+ * So the ACRTC runs in interleaved (dual access) mode with the graphic
+ * address incremented by 4 words per display cycle (GAI +4), as in the
+ * colour example in Hitachi's ACRTC application note, at 4 bits per pixel.
+ * A display cycle is two memory cycles, so a memory cycle is 8 dots, and
+ * the ACRTC's horizontal timing is in those. VGA's 800 dots per line is
+ * 100 memory cycles.
+ *
+ * Drawing uses only WPR (to set the read/write pointer) and WT (write a
+ * word), and every wait on the ACRTC has a limit, so a card that doesn't
+ * behave can't stop the boot. Interrupts are off throughout, and every
+ * read of the card is followed by a pause (see bus_recover).
+ */
+
+#include <stddef.h>
+#include <string.h>
+
+#include "micromon.h"
+#include "acrtc.h"
+#include "devices/fonts.h"
+#include "devices/pit.h"
+
+/* The ACRTC's registers */
+#define AR_FIFO         0x00    // the FIFOs
+#define AR_CCR          0x02    // command control
+#define AR_OMR          0x04    // operation mode
+#define AR_DCR          0x06    // display control
+#define AR_HSR          0x82    // horizontal sync: HC-1 [15:8], HSW [4:0]
+#define AR_HDR          0x84    // horizontal display: HDS-1 [15:8], HDW-1 [7:0]
+#define AR_RCR          0x80    // raster count (read only)
+#define AR_VSR          0x86    // vertical cycle: VC [11:0]
+#define AR_VDR          0x88    // vertical display: VDS [15:8], VSW [4:0]
+#define AR_SP1          0x8a    // base screen height
+#define AR_BCR          0x90    // blink control
+#define AR_GCR_X        0x98    // graphic cursor
+#define AR_GCR_YS       0x9a
+#define AR_GCR_YE       0x9c
+#define AR_MWR1         0xca    // base screen memory width
+#define AR_SARH1        0xcc    // base screen start address
+#define AR_SARL1        0xce
+#define AR_BCUR1        0xe0    // block cursors
+#define AR_BCA1         0xe2
+#define AR_BCUR2        0xe4
+#define AR_BCA2         0xe6
+#define AR_CDR          0xe8    // cursor definition
+#define AR_ZFR          0xea    // zoom factor
+
+/* Operation mode */
+#define OMR_MIS         0x8000  // master
+#define OMR_STR         0x4000  // start
+#define OMR_GAI_4       (2<<4)  // graphic address +4 words
+
+/*
+ * Display control: base screen displayed. The low byte (ATR) is output by
+ * the ACRTC for the video hardware; Steve's monitor sets $0B for 16 colours
+ * ($03 for 4, $08 or $00 for 2), which sets the card's GVACs up to match
+ */
+#define DCR_DSP         0x8000
+#define DCR_SE1         0x4000
+#define DCR_ATR_16      0x0b
+
+/* Command control: graphic bit mode 2, 4 bits per pixel */
+#define CCR_GBM_4BPP    (2<<8)
+
+/* Commands, and drawing parameter registers */
+#define CMD_WPR         0x0800  // | register: write parameter register
+#define CMD_WT          0x4800  // write the word at RWP, RWP++
+#define PR_MASK         0x04
+#define PR_RWPH         0x0c
+#define PR_RWPL         0x0d
+
+/* The screen */
+#define SCREEN_W        640
+#define SCREEN_H        480
+#define MEM_WIDTH       (SCREEN_W / 4)  // words per raster, at 4 bits per pixel
+
+/*
+ * VGA timing: horizontal in memory cycles, vertical in rasters. In dual
+ * access mode a memory cycle is 8 dots; "video init single" tries single
+ * access, for a GMIC that makes 2CLK at dot/8 (16 dots a memory cycle),
+ * with the horizontal counts halved.
+ */
+typedef struct {
+    const char *name;
+    uint16_t omr_acm;
+    uint16_t h_total, h_sync, h_back, h_display;
+} h_timing_t;
+
+static const h_timing_t h_timings[] = {
+    /*
+     * As Steve Crompton's monitor (system ROM v2.05) sets them: HSR $630C,
+     * HDR $024F for VGA, and HSR $3103, HDR $0127 for its other mode
+     */
+    { "dual",   (2<<2), 100, 12, 3, 80 },
+    { "single", (0<<2), 50,  3,  2, 40 },
+};
+
+static const h_timing_t *h_timing = &h_timings[0];
+
+#define V_TOTAL         525
+#define V_SYNC          2
+#define V_BACK          32      // VDR $2002, as Steve's monitor
+#define V_DISPLAY       480
+
+#define POLL_LIMIT      200000
+
+static volatile uint16_t * const ac_ar = acrtc_address;
+static volatile uint16_t * const ac_sr = acrtc_status;
+static volatile uint16_t * const ac_dr = acrtc_data;
+
+/* The RAMDAC's registers (RS1:RS0), on the low byte of the bus */
+#define DAC_WRITE_ADDR  0
+#define DAC_PALETTE     1
+#define DAC_PIXEL_MASK  2
+
+static void dac_write(int reg, uint8_t val) {
+    volatile uint16_t *p = (volatile uint16_t *)(ramdac_base + 2*reg);
+    *p = val;
+    /* The DAC wants a few dot clocks between accesses */
+    for (volatile int i = 0; i < 4; i++) {
+    }
+}
+
+static void reg_write(uint16_t reg, uint16_t val) {
+    *ac_ar = reg;
+    *ac_dr = val;
+}
+
+/*
+ * Bus recovery after reading the card. The ACRTC is slow to let go of the
+ * data bus after a read, and at 39MHz the 68030's next cycle can start
+ * while it's still driving it: a write then stores the ACRTC's data
+ * instead of the CPU's (a crash with PC=$02020202 was a stacked interrupt
+ * frame overwritten with the status, $02). A NOP waits for the bus cycle
+ * to finish; eight more give the card about 400ns before the next one.
+ */
+static inline void bus_recover(void) {
+    __asm__ volatile ("nop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop"
+                      : : : "memory");
+}
+
+static uint8_t status(void) {
+    uint16_t sr = *ac_sr;
+
+    bus_recover();
+    return (uint8_t)(sr & 0xff);
+}
+
+static inline uint16_t mask_irqs(void) {
+    uint16_t sr;
+
+    __asm__ volatile ("move.w %%sr,%0\n\tor.w #0x0700,%%sr" : "=d" (sr) : : "memory", "cc");
+    return sr;
+}
+
+static inline void restore_sr(uint16_t sr) {
+    __asm__ volatile ("move.w %0,%%sr" : : "d" (sr) : "memory", "cc");
+}
+
+/* Wait until (status & mask) == mask; NO if it doesn't happen */
+static bool_t wait_status(uint8_t mask) {
+    for (long n = 0; n < POLL_LIMIT; n++) {
+        if ((status() & mask) == mask) {
+            return YES;
+        }
+    }
+    return NO;
+}
+
+/* One word into the write FIFO (the address register must select it) */
+static bool_t fifo_put(uint16_t w) {
+    if (!wait_status(ACRTC_SR_WFR)) {
+        return NO;
+    }
+    *ac_dr = w;
+    return YES;
+}
+
+/* Set the read/write pointer to a word address in the base screen */
+static bool_t set_rwp(uint32_t addr) {
+    uint16_t hi = (1 << 14) | ((addr >> 12) & 0xff);   // DN = 1: base screen
+    uint16_t lo = (addr & 0xfff) << 4;
+
+    return fifo_put(CMD_WPR | PR_RWPH) && fifo_put(hi) &&
+           fifo_put(CMD_WPR | PR_RWPL) && fifo_put(lo);
+}
+
+/*
+ * The palette: the CGA colours, as Steve's monitor loads them (pixel bit 0
+ * is blue, 1 green, 2 red, 3 intensity), 6-bit values. Only P0-P3 are
+ * wired, so the pixel mask is $0F.
+ */
+static const uint8_t cga_palette[16][3] = {
+    { 0x00, 0x00, 0x00 }, { 0x00, 0x00, 0xaa }, { 0x00, 0xaa, 0x00 }, { 0x00, 0xaa, 0xaa },
+    { 0xaa, 0x00, 0x00 }, { 0xaa, 0x00, 0xaa }, { 0xaa, 0x55, 0x00 }, { 0xaa, 0xaa, 0xaa },
+    { 0x55, 0x55, 0x55 }, { 0x55, 0x55, 0xff }, { 0x55, 0xff, 0x55 }, { 0x55, 0xff, 0xff },
+    { 0xff, 0x55, 0x55 }, { 0xff, 0x55, 0xff }, { 0xff, 0xff, 0x55 }, { 0xff, 0xff, 0xff },
+};
+
+static void palette_init(void) {
+    dac_write(DAC_PIXEL_MASK, 0x0f);
+    dac_write(DAC_WRITE_ADDR, 0);
+    for (int i = 0; i < 16; i++) {
+        for (int c = 0; c < 3; c++) {
+            dac_write(DAC_PALETTE, cga_palette[i][c] >> 2);
+        }
+    }
+}
+
+static void crtc_init(void) {
+    /* Abort: stops drawing and empties the FIFOs */
+    reg_write(AR_CCR, ACRTC_CCR_ABT);
+
+    /* Stopped while it's set up */
+    reg_write(AR_OMR, OMR_MIS | OMR_GAI_4 | h_timing->omr_acm);
+
+    reg_write(AR_HSR, ((h_timing->h_total - 1) << 8) | h_timing->h_sync);
+    reg_write(AR_HDR, ((h_timing->h_back - 1) << 8) | (h_timing->h_display - 1));
+    reg_write(AR_VSR, V_TOTAL);
+    reg_write(AR_VDR, (V_BACK << 8) | V_SYNC);
+    reg_write(AR_SP1, V_DISPLAY);
+    reg_write(AR_BCR, 0);
+
+    reg_write(AR_MWR1, MEM_WIDTH);
+    reg_write(AR_SARH1, 0);
+    reg_write(AR_SARL1, 0);
+
+    /* No cursors, no zoom */
+    reg_write(AR_GCR_X, 0x5d10);       // as Steve's monitor
+    reg_write(AR_GCR_YS, 0);
+    reg_write(AR_GCR_YE, 0);
+    reg_write(AR_BCUR1, 0);
+    reg_write(AR_BCA1, 0);
+    reg_write(AR_BCUR2, 0);
+    reg_write(AR_BCA2, 0);
+    reg_write(AR_CDR, 0xff00);         // as Steve's monitor
+    reg_write(AR_ZFR, 0);
+
+    /* Command control (ABT clear, so the FIFOs run), display, and go */
+    reg_write(AR_CCR, CCR_GBM_4BPP);
+    reg_write(AR_DCR, DCR_DSP | DCR_SE1 | DCR_ATR_16);
+    reg_write(AR_OMR, OMR_MIS | OMR_STR | OMR_GAI_4 | h_timing->omr_acm);
+}
+
+/*
+ * The proof of life screen. Text is drawn a whole word (4 pixels) per
+ * font pixel, in colour 15 on 0, so it reads the same whatever order the
+ * GVACs shift a word's pixels out in. The bars along the bottom are the
+ * 16 colours in order, which shows how the pixel bits reach the DAC.
+ */
+
+#define FONT_ROWS       15      // rows per character in med_font
+#define MAX_TEXT_WORDS  MEM_WIDTH
+
+typedef struct {
+    const char *text;
+    int top;                    // first raster
+    int scale;                  // rasters per font row
+    int left;                   // first word
+    int width;                  // in words (font pixels)
+} text_line_t;
+
+static int text_width(const char *s) {
+    int w = 0;
+
+    for (; *s; s++) {
+        int c = (*s < ' ' || *s > '~') ? ' ' : *s;
+        w += med_widths[c - ' '];
+    }
+    return w;
+}
+
+/* Is font pixel (col, row) of the line lit? col is from the line's left */
+static bool_t text_pixel(const text_line_t *line, int col, int row) {
+    for (const char *s = line->text; *s; s++) {
+        int c = (*s < ' ' || *s > '~') ? ' ' : *s;
+        int w = med_widths[c - ' '];
+
+        if (col < w) {
+            uint16_t bits = med_font[(c - ' ') * FONT_ROWS + row];
+            return (bits & (0x8000 >> col)) ? YES : NO;
+        }
+        col -= w;
+    }
+    return NO;
+}
+
+static void place(text_line_t *line, int top, int scale) {
+    line->top = top;
+    line->scale = scale;
+    line->width = text_width(line->text);
+    if (line->width > MAX_TEXT_WORDS) {
+        line->width = MAX_TEXT_WORDS;
+    }
+    line->left = (MEM_WIDTH - line->width) / 2;
+}
+
+/* The word at (raster, word column) of the proof of life screen */
+static uint16_t screen_word(text_line_t *lines, int nlines, int y, int x) {
+    /* Colour bars: 16 bars of 10 words, 64 rasters from the bottom */
+    if (y >= SCREEN_H - 80 && y < SCREEN_H - 16) {
+        return (x / 10) * 0x1111;
+    }
+
+    for (int i = 0; i < nlines; i++) {
+        text_line_t *l = &lines[i];
+        int row = (y - l->top) / l->scale;
+
+        if (y >= l->top && row < FONT_ROWS &&
+            x >= l->left && x < l->left + l->width) {
+            return text_pixel(l, x - l->left, row) ? 0xffff : 0x0000;
+        }
+    }
+    return 0x0000;
+}
+
+static bool_t draw_screen(void) {
+    text_line_t lines[2] = {
+        { "Mega-DOS", 0, 0, 0, 0 },
+        { "ACRTC-3 640x480", 0, 0, 0, 0 },
+    };
+
+    place(&lines[0], 110, 4);
+    place(&lines[1], 110 + 4*FONT_ROWS + 30, 2);
+
+    *ac_ar = AR_FIFO;
+    if (!set_rwp(0)) {
+        return NO;
+    }
+
+    for (int y = 0; y < SCREEN_H; y++) {
+        for (int x = 0; x < MEM_WIDTH; x++) {
+            if (!fifo_put(CMD_WT) || !fifo_put(screen_word(lines, 2, y, x))) {
+                return NO;
+            }
+        }
+    }
+
+    /* Wait for the FIFO to empty and the last command to finish */
+    return wait_status(ACRTC_SR_WFE | ACRTC_SR_CED);
+}
+
+/*
+ * Set up the card and show the proof of life screen. Prints a line saying
+ * how it went. Returns YES if the ACRTC did everything asked of it (which
+ * doesn't prove the picture is right: that's what the screen is for).
+ */
+bool_t acrtc_init(void) {
+    const char *msg = "640x480, 16 colours";
+    bool_t ok = YES;
+    uint16_t sr;
+
+    /*
+     * No interrupts while we talk to the card, so no exception frame is
+     * written to the stack just after a read (see bus_recover)
+     */
+    sr = mask_irqs();
+
+    palette_init();
+    crtc_init();
+
+    if (!draw_screen()) {
+        msg = "the ACRTC stopped responding while drawing";
+        ok = NO;
+    }
+    else if (status() & ACRTC_SR_CER) {
+        msg = "the ACRTC reported a command error";
+        ok = NO;
+    }
+
+    if (!ok) {
+        reg_write(AR_CCR, ACRTC_CCR_ABT | CCR_GBM_4BPP);   // clear it out
+    }
+
+    restore_sr(sr);
+
+    printk("ACRTC3 video: %s (%s access)\n", msg, h_timing->name);
+    return ok;
+}
+
+/* The raster the ACRTC is on */
+static uint16_t raster(void) {
+    uint16_t r;
+
+    *ac_ar = AR_RCR;
+    r = *ac_dr;
+    bus_recover();
+    return r & 0x0fff;
+}
+
+/*
+ * Measure the frame rate by timing a second's worth of frames from the
+ * raster counter (the PI/T ticks every millisecond), and see how high the
+ * counter goes. The line rate is the frame rate times the rasters a frame.
+ */
+static void measure(void) {
+    uint32_t frames = 0, first = 0, last_wrap = 0, start, now;
+    uint16_t prev, r, top = 0;
+
+    prev = raster();
+    start = bios_ticks();
+    do {
+        r = raster();
+        if (r > top) {
+            top = r;
+        }
+        if (r < prev) {                 // back to the top of the frame
+            now = bios_ticks();
+            if (frames++ == 0) {
+                first = now;
+            }
+            last_wrap = now;
+        }
+        prev = r;
+        now = bios_ticks();
+    } while (now - start < 1000);
+
+    if (top == 0) {
+        printk("The raster count isn't changing: the ACRTC isn't scanning\n");
+        return;
+    }
+    printk("Raster count goes 0-%u (should be 0-%u)\n", top, V_TOTAL - 1);
+    if (frames < 3 || last_wrap == first) {
+        printk("Only %lu frames in a second\n", (unsigned long)frames);
+        return;
+    }
+
+    /* Frame rate in hundredths of a Hz, line rate from VC */
+    {
+        uint32_t ms = last_wrap - first;
+        uint32_t fr100 = ((frames - 1) * 100000UL + ms/2) / ms;
+        uint32_t line = (fr100 * V_TOTAL + 50) / 100;
+
+        printk("Frame rate %lu.%02lu Hz (VGA: 59.94), so line rate %lu Hz (VGA: 31469)\n",
+               (unsigned long)(fr100 / 100), (unsigned long)(fr100 % 100),
+               (unsigned long)line);
+    }
+}
+
+/*
+ * video                  measure the line and frame rates
+ * video init [dual|single]
+ *                        set up the card again (with dual or single access
+ *                        timing), and measure
+ */
+void handle_video_command(int argc, char *argv[]) {
+    if (!acrtc3_present) {
+        command_failed();
+        printk("There's no ACRTC3 card\n");
+        return;
+    }
+
+    if (argc >= 2) {
+        if (strcmp(argv[1], "init") != 0 || argc > 3) {
+            command_failed();
+            printk("Usage: video [init [dual|single]]\n");
+            return;
+        }
+        if (argc == 3) {
+            size_t i;
+
+            for (i = 0; i < sizeof(h_timings)/sizeof(h_timings[0]); i++) {
+                if (strcmp(argv[2], h_timings[i].name) == 0) {
+                    h_timing = &h_timings[i];
+                    break;
+                }
+            }
+            if (i == sizeof(h_timings)/sizeof(h_timings[0])) {
+                command_failed();
+                printk("video: the timings are dual and single\n");
+                return;
+            }
+        }
+        acrtc_init();
+    }
+
+    measure();
+}

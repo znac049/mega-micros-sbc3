@@ -49,3 +49,7 @@ SOFTWARE.
 // ACRTC Commands
 #define ACRTC_CCR_ABT       0x8000  // Abort (1 = abort, FIFOs cleared)
 
+/* Set up the ACRTC-3 card and show a proof of life screen (acrtc.c) */
+bool_t acrtc_init(void);
+void handle_video_command(int argc, char *argv[]);
+

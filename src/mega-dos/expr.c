@@ -126,7 +126,7 @@ int init_constants(void) {
         constants[i].name[0] = EOS;
     }
 
-    add_constant("ACRTC_BASE", 0xAB0001);
+    add_constant("ACRTC_BASE", 0xAA0001);
     add_constant("DUART_BASE", 0xAD0001);
     add_constant("CF_BASE", 0xAE0000);
     add_constant("PIT_BASE", 0xAF0001);

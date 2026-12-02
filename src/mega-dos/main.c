@@ -34,6 +34,7 @@ SOFTWARE.
 #include <sys/stat.h>
 
 #include "micromon.h"
+#include "acrtc.h"
 #include "expr.h"
 
 
@@ -76,6 +77,7 @@ static command_t commands[] = {
     {"ser1",        0, COMMAND, {handle_ser_command},       VEC},
     {"ser2",        0, COMMAND, {handle_ser_command},       VEC},
     {"byteset",     6, COMMAND, {handle_setbyte_cmd},   STR},
+    {"video",       0, COMMAND, {handle_video_command},     VEC},
     {"wordset",     6, COMMAND, {handle_setword_cmd},   STR},
     {"longset",     6, COMMAND, {handle_setlong_cmd},   STR},
     {"bytedump",    6, COMMAND, {handle_bytedump_command},  VEC},
