@@ -52,8 +52,7 @@ SOFTWARE.
  *
  * Drawing uses only WPR (to set the read/write pointer) and WT (write a
  * word), and every wait on the ACRTC has a limit, so a card that doesn't
- * behave can't stop the boot. Interrupts are off throughout, and every
- * read of the card is followed by a pause (see bus_recover).
+ * behave can't stop the boot.
  */
 
 #include <stddef.h>
@@ -170,35 +169,8 @@ static void reg_write(uint16_t reg, uint16_t val) {
     *ac_dr = val;
 }
 
-/*
- * Bus recovery after reading the card. The ACRTC is slow to let go of the
- * data bus after a read, and at 39MHz the 68030's next cycle can start
- * while it's still driving it: a write then stores the ACRTC's data
- * instead of the CPU's (a crash with PC=$02020202 was a stacked interrupt
- * frame overwritten with the status, $02). A NOP waits for the bus cycle
- * to finish; eight more give the card about 400ns before the next one.
- */
-static inline void bus_recover(void) {
-    __asm__ volatile ("nop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop\n\tnop"
-                      : : : "memory");
-}
-
 static uint8_t status(void) {
-    uint16_t sr = *ac_sr;
-
-    bus_recover();
-    return (uint8_t)(sr & 0xff);
-}
-
-static inline uint16_t mask_irqs(void) {
-    uint16_t sr;
-
-    __asm__ volatile ("move.w %%sr,%0\n\tor.w #0x0700,%%sr" : "=d" (sr) : : "memory", "cc");
-    return sr;
-}
-
-static inline void restore_sr(uint16_t sr) {
-    __asm__ volatile ("move.w %0,%%sr" : : "d" (sr) : "memory", "cc");
+    return (uint8_t)(*ac_sr & 0xff);
 }
 
 /* Wait until (status & mask) == mask; NO if it doesn't happen */
@@ -392,13 +364,6 @@ static bool_t draw_screen(void) {
 bool_t acrtc_init(void) {
     const char *msg = "640x480, 16 colours";
     bool_t ok = YES;
-    uint16_t sr;
-
-    /*
-     * No interrupts while we talk to the card, so no exception frame is
-     * written to the stack just after a read (see bus_recover)
-     */
-    sr = mask_irqs();
 
     palette_init();
     crtc_init();
@@ -416,8 +381,6 @@ bool_t acrtc_init(void) {
         reg_write(AR_CCR, ACRTC_CCR_ABT | CCR_GBM_4BPP);   // clear it out
     }
 
-    restore_sr(sr);
-
     printk("ACRTC3 video: %s (%s access)\n", msg, h_timing->name);
     return ok;
 }
@@ -428,7 +391,6 @@ static uint16_t raster(void) {
 
     *ac_ar = AR_RCR;
     r = *ac_dr;
-    bus_recover();
     return r & 0x0fff;
 }
 

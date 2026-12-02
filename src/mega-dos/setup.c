@@ -32,13 +32,14 @@ SOFTWARE.
 
 #include "micromon.h"
 #include "memory.h"
+#include "acrtc.h"
 #include "mini_curses.h"
 
 #define PAD_COL 45
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 6;
+static int MAGIC_BUILD_NUMBER = 9;
 
 
 uint32_t ram_low_size;
@@ -350,6 +351,11 @@ void setup(void) {
      * Tell the world about the hardware and firmware
      */
     pr_banner();
+
+    /* The video card, if there is one */
+    if (acrtc3_present) {
+        acrtc_init();
+    }
 
     /*
      * Bank 1 joins the heap now, after the boot test (which can't test
