@@ -23,12 +23,31 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_UNISTD_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_UNISTD_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #include <ctype.h>
+#include <sys/types.h>      // uid_t, gid_t, useconds_t
 
-#define SEEK_SET 1
-#define SEEK_CUR 2
-#define SEEK_END 3
+// The usual values: some code (NetHack, for one) writes 0 for SEEK_SET
+#define SEEK_SET 0
+#define SEEK_CUR 1
+#define SEEK_END 2
+
+// access() modes
+// The standard file descriptors
+#define STDIN_FILENO    0
+#define STDOUT_FILENO   1
+#define STDERR_FILENO   2
+
+#define F_OK 0
+#define X_OK 1
+#define W_OK 2
+#define R_OK 4
 
 
 int chdir(const char *path);
@@ -36,8 +55,26 @@ int close(int fd);
 void exit(int);
 char *getcwd(char *buf, size_t size);
 pid_t getpid(void);
+uid_t getuid(void);
+uid_t geteuid(void);
+gid_t getgid(void);
+gid_t getegid(void);
+unsigned int sleep(unsigned int seconds);
+int usleep(useconds_t usec);
+int access(const char *pathname, int mode);
+
+extern char **environ;
+ssize_t getdents(int fd, void *dirp, size_t count);
 int isatty(int fd);
 off_t lseek(int fd, off_t offset, int whence);
 ssize_t read(int fd, void *buf, size_t count);
+int rmdir(const char *pathname);
 ssize_t write(int fd, void *buf, size_t count);
 int syscall(int number, int p1, int p2, int p3);
+int unlink(const char *pathname);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __MEGA_UNISTD_H

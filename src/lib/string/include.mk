@@ -1,14 +1,22 @@
-LIBOBJECTS=memcpy.o \
+LIBOBJECTS=memcmp.o\
+			memcpy.o \
+			memmove.o \
 			memset.o \
 			strcat.o \
 			strchr.o \
 			strcmp.o \
 			strcpy.o \
+			strcspn.o \
+			strdup.o \
+			strerror.o \
 			strlen.o \
 			strncat.o \
 			strncmp.o \
 			strncpy.o \
-			strrchr.o
+			strpbrk.o \
+			strrchr.o \
+			strspn.o \
+			strstr.o
 
 LIBINCLUDES=$(DIR)/include
 

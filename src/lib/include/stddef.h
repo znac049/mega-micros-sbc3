@@ -23,8 +23,28 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_STDDEF_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_STDDEF_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#ifdef __cplusplus
+#define NULL __null
+#else
 #define NULL ((void *)0)
+#endif
+
+#include <ctype.h>          // size_t
+
+typedef int ptrdiff_t;
+
+#ifdef __GNUC__
+#define offsetof(type, member)  __builtin_offsetof(type, member)
+#else
+#define offsetof(type, member)  ((size_t)&((type *)0)->member)
+#endif
 #define EOF -1
 #define EOS '\0'
 
@@ -36,3 +56,8 @@ SOFTWARE.
 #define OK 0
 #define NOT_OK -1
 
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __MEGA_STDDEF_H

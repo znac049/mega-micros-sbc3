@@ -23,20 +23,50 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_STDLIB_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_STDLIB_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #include <ctype.h>
 #include <stddef.h>
+
+#define EXIT_SUCCESS    0
+#define EXIT_FAILURE    1
 
 int atoi(const char *nptr);
 long atol(const char *nptr);
 void *calloc(size_t nmemb, size_t size);
 char *getenv(const char *name);
+int setenv(const char *name, const char *value, int overwrite);
+int unsetenv(const char *name);
+int putenv(char *string);
+int abs(int j);
+long labs(long j);
+long long llabs(long long j);
+void abort(void);
+int atexit(void (*function)(void));
+void _run_exit_handlers(void);
 char *itoa(unsigned int value, char *string, int base);
 void _init_heap(void);
 char *itoa_padded(unsigned int value, char *string, int base, char width, char zeropad, char is_signed, char ten_char);
 void *malloc(size_t size);
 void free(void *ptr);
+void qsort(void *base, size_t nmemb, size_t size, int (*compar)(const void *, const void *));
 int rand(void);
+void *realloc(void *ptr, size_t size);
 char *realpath(const char *path, char *resolved_path);
 void srand(unsigned int seed);
+double strtod(const char *nptr, char **endptr);
 long strtol(const char *nptr, char **endptr, int base);
+long long strtoll(const char *nptr, char **endptr, int base);
+unsigned long strtoul(const char *nptr, char **endptr, int base);
+unsigned long long strtoull(const char *nptr, char **endptr, int base);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __MEGA_STDLIB_H

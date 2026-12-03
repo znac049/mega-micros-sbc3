@@ -23,6 +23,12 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_CTYPE_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_CTYPE_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 typedef unsigned char uint8_t;
 typedef unsigned short uint16_t;
@@ -45,7 +51,7 @@ typedef unsigned char bool_t;
 
 typedef unsigned int pid_t;
 
-typedef unsigned int * uintptr_t;
+typedef unsigned int uintptr_t;
 
 #define TRUE 1
 #define FALSE 0
@@ -54,9 +60,21 @@ typedef unsigned int * uintptr_t;
 
 int isalnum(int c);
 int isalpha(int c);
+int iscntrl(int c);
+int islower(int c);
+int ispunct(int c);
+int isupper(int c);
 int isblank(int c);
 int isdigit(int c);
+int isgraph(int c);
+int isprint(int c);
 int isspace(int c);
 int isxdigit(int c);
 int tolower(int c);
 int toupper(int c);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __MEGA_CTYPE_H

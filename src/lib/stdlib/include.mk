@@ -1,5 +1,8 @@
 #LIB=stdlib
-LIBOBJECTS=atoi.o \
+LIBOBJECTS=abort.o \
+			atexit.o \
+			abs.o \
+			atoi.o \
 			atol.o \
 			calloc.o \
 			exit.o \
@@ -7,15 +10,22 @@ LIBOBJECTS=atoi.o \
 			getenv.o \
 			itoa.o \
 			malloc.o \
+			qsort.o \
 			printf.o \
 			putchar.o \
 			puts.o \
 			rand.o \
 			read.o \
+			realloc.o \
 			realpath.o \
 			snprintf.o \
 			srand.o \
-			strtol.o
+			strtod.o \
+			strtol.o \
+			strtoll.o \
+			strtonum.o \
+			strtoul.o \
+			strtoull.o
 
 LIBINCLUDES=$(DIR)/include
 

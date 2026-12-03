@@ -1,4 +1,4 @@
-/* 
+/*
 MIT License
 
 Copyright (c) 2026 Bob Green
@@ -24,15 +24,21 @@ SOFTWARE.
 
 #include <stdio.h>
 #include <stddef.h>
-#include <errno.h>
 #include <unistd.h>
+#include <errno.h>
 
 long ftell(FILE *file) {
-    if ((file != NULL) && (file->is_open == 0)) {
+    if ((file == NULL) || (file->is_open == 0)) {
         errno = EBADF;
-
-        return 0;
+        return -1;
     }
 
-    return lseek(file->fd, 0, SEEK_CUR);
+    // A pushed back character hasn't been read yet, as far as the caller knows
+    off_t pos = lseek(file->fd, 0, SEEK_CUR);
+
+    if ((pos > 0) && file->has_ungot) {
+        pos--;
+    }
+
+    return pos;
 }

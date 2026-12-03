@@ -1,6 +1,8 @@
 /* I got this code from the gloworm kernel source */
 
 #pragma once
+#ifndef __MEGA_CB_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_CB_H
 
 #include <ctype.h>
 
@@ -222,3 +224,5 @@ static inline uint16_t _buf_put_iter(circular_buffer_t *cb, struct iovec_iter *i
 }
 
 #endif
+
+#endif // __MEGA_CB_H

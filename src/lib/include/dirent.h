@@ -23,10 +23,24 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_DIRENT_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_DIRENT_H
 
-#include <ctype.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-typedef unsigned int ino_t;
+#include <sys/types.h>     // ino_t, off_t
+
+/* d_type values (same numbering as the ext2 on-disk file type) */
+#define DT_UNKNOWN  0
+#define DT_REG      1
+#define DT_DIR      2
+#define DT_CHR      3
+#define DT_BLK      4
+#define DT_FIFO     5
+#define DT_SOCK     6
+#define DT_LNK      7
 
 struct dirent {
     ino_t           d_ino;
@@ -51,3 +65,9 @@ struct dirent *readdir(DIR *dirp);
 void rewinddir(DIR *dirp);
 void seekdir(DIR *dirp, long loc);
 long telldir(DIR *dirp);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __MEGA_DIRENT_H

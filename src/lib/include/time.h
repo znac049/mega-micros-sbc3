@@ -23,6 +23,12 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_TIME_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_TIME_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #include <ctype.h>
 
@@ -45,6 +51,13 @@ char *ctime_r(const time_t *timep, char *buf);
 struct tm *localtime(const time_t *timep);
 struct tm *localtime_r(const time_t *timep, struct tm *result);
 time_t mktime(struct tm *tm);
+size_t strftime(char *s, size_t max, const char *format, const struct tm *tm);
+time_t time(time_t *t);
 struct tm *gmtime(const time_t *timep);
 struct tm *gmtime_r(const time_t *timep, struct tm *result);
 
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __MEGA_TIME_H

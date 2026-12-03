@@ -23,42 +23,43 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_MACHINE_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_MACHINE_H
 
 #include <ctype.h>
-#include <ext2.h>
-#include <filesystems.h>
-#include <duart.h>
-#include <cf.h>
-#include <vectors.h>
-#include <blockdev.h>
-#include <disk.h>
-#include <fs.h>
 #include <bios.h>
 
 typedef short lock_state_t;
 
 #define HALT()			    __asm volatile("stop #0x2700\n")
 
-#define DISABLE_IRQS()		__asm volatile("or.w	#0x0700, %sr");
-#define ENABLE_IRQS()		__asm volatile("and.w	#0xF8FF, %sr");
+/*
+ * Every macro that writes SR is volatile and clobbers "memory", so the
+ * compiler can't move loads or stores across it: an interrupt can't see
+ * a half-finished update made inside LOCK()/UNLOCK().
+ */
+#define DISABLE_IRQS()      __asm__ volatile("or.w\t#0x0700,%%sr" : : : "memory", "cc")
+#define ENABLE_IRQS()       __asm__ volatile("and.w\t#0xF8FF,%%sr" : : : "memory", "cc")
 
-#define TRACE_ON()		    __asm volatile("or.w	#0x8000, %sr");
-#define TRACE_OFF()		    __asm volatile("and.w	#0x7FFF, %sr");
+#define TRACE_ON()          __asm__ volatile("or.w\t#0x8000,%%sr" : : : "memory", "cc")
+#define TRACE_OFF()         __asm__ volatile("and.w\t#0x7FFF,%%sr" : : : "memory", "cc")
 
 #define NOP()               __asm volatile("nop\n")
 
-#define SAVE_STATUS(saved) {				\
-	__asm("move.w	%%sr, %0\n" : "=dm" ((saved)));	\
-}
+#define SAVE_STATUS(saved) do {                                        \
+    __asm__ volatile("move.w\t%%sr,%0" : "=dm" (saved) : : "memory");   \
+} while (0)
 
-#define LOCK(saved) {					\
-	__asm("move.w	%%sr, %0\n" : "=dm" ((saved)));	\
-	DISABLE_IRQS();					\
-}
+// Save SR in saved (a lock_state_t), then mask all interrupts
+#define LOCK(saved) do {                                               \
+    __asm__ volatile("move.w\t%%sr,%0\n\tor.w\t#0x0700,%%sr"           \
+                     : "=dm" (saved) : : "memory", "cc");              \
+} while (0)
 
-#define UNLOCK(saved) {						\
-	__asm("move.w	%0, %%sr\n" : : "dm" ((saved)) :);	\
-}
+// Put SR back as LOCK() found it
+#define UNLOCK(saved) do {                                             \
+    __asm__ volatile("move.w\t%0,%%sr" : : "dm" (saved) : "memory", "cc"); \
+} while (0)
 
 #define ISR void __attribute((interrupt))
 
@@ -80,59 +81,12 @@ extern uint8_t cpu_type;
 extern volatile uint8_t bus_error_flag;
 
 
-int detect_cpu_type(void);
-int measure_cpu_clock(void);
-
-// block_devices.c
-int bd_init(void);
-int bd_read(block_device_t *dev, uint32_t block_num, uint8_t *buff, uint8_t subdev);
-
-
-//block_devices/cf_block.c
-int create_cf_dev(block_device_t *dev);
-
-
-//block_devices/rom_block.c
-int create_rom_dev(block_device_t *dev);
-
-
-// filesystems.c
-#if defined(BAREMETAL)
-
-int vfs_init(void);
-int vfs_shutdown(void);
-
-int bios_chdir(const char *path);
-int bios_getcwd(char*buff, size_t size);
-int bios_isatty(int fd);
-vfile_t *bios_locate(const char *path);
-int bios_creat(const char *pathname, mode_t mode);
-int bios_open(const char *pathname, int flags);
-int bios_close(int fd);
-int bios_read(int fd, char *buff, size_t num_bytes);
-size_t bios_write(int fd, const char *buff, size_t num_bytes);
-int bios_opendir(const char *name);
-ssize_t bios_getdents(int fd, void *dirp, size_t count);
-
-#endif
-
-
-
-
-// leds.c
-void clear_led(int);
-void set_led(int);
-
-
-// safeio.c
-int peek(volatile uint8_t *addr);
-int poke(volatile uint8_t *addr, uint8_t val);
-int peekw(volatile uint16_t *addr);
-int pokew(volatile uint16_t *addr, uint16_t val);
-
-
-// sh1107.c
-
-
 // traps.asm
 long trap0(long syscall_num, long arg1, long arg2, long arg3);
+
+
+// vectors.c
+unsigned int get_isr_handler(int vector_number);
+unsigned int set_isr_handler(int vector_number, unsigned int isr);
+
+#endif // __MEGA_MACHINE_H

@@ -27,11 +27,12 @@ SOFTWARE.
 #include <bios.h>
 
 int putchar(int c) {
-#if defined(BAREMETAL)
-    return bios_write(0, (const char *)&c, 1);
-#else
+    // The console wants "\r\n" at the end of a line
+    if (c == '\n') {
+        syscall(BIOS_PUTCHAR, 0, '\r', 0);
+    }
+
     syscall(BIOS_PUTCHAR, 0, c, 0);
-#endif
 
     return c;
 }

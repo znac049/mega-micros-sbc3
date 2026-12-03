@@ -42,8 +42,19 @@ SOFTWARE.
 #define BIOS_TEST           16
 #define BIOS_SEEK           17
 #define BIOS_ISATTY         18
+#define BIOS_STAT           19
+#define BIOS_FSTAT          20
+#define BIOS_FLUSH          21     // wait until a serial port has sent its output
+#define BIOS_RAM_BANK       22     // base and size of a RAM bank (0 or 1)
+#define BIOS_REALLOC        23     // resize a malloc()ed block
+#define BIOS_TIME           24     // seconds since 1970, from the RTC
+#define BIOS_UNLINK         25     // delete a file
+#define BIOS_RMDIR          26     // delete an empty directory
+#define BIOS_CHMOD          27     // set a file's permissions
+#define BIOS_MKDIR          28     // make a directory
+#define BIOS_RENAME         29     // rename or move a file or directory
 
-#define NUM_BIOS_CALLS	    19
+#define NUM_BIOS_CALLS	    30
 
 
 
@@ -56,7 +67,11 @@ int do_trap0(uint32_t syscall_num, uint32_t arg1, uint32_t arg2, uint32_t arg3, 
 
 int bios_close(int fd);
 int bios_isatty(int fd);
-int bios_open(const char *pathname, int flags);
+
+struct stat;
+int bios_stat(const char *pathname, struct stat *st);
+int bios_fstat(int fd, struct stat *st);
+int bios_open(const char *pathname, int flags, mode_t mode);
 int bios_read(int fd, char *buff, size_t num_bytes);
 off_t bios_seek(int fd, off_t offset, int whence);
 size_t bios_write(int fd, const char *buff, size_t num_bytes);

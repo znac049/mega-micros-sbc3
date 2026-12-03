@@ -1,13 +1,24 @@
-LIBOBJECTS=fclose.o \
+LIBOBJECTS=clearerr.o \
+			perror.o \
+			scan.o \
+			setbuf.o \
+			ungetc.o \
+			fclose.o \
+			feof.o \
+			ferror.o \
 			fflush.o \
 			fgetc.o \
+			fgetpos.o \
 			fgets.o \
+			fileno.o \
 			fopen.o \
 			fprintf.o \
 			fputc.o \
 			fputs.o \
+			fscanf.o \
 			fread.o \
 			fseek.o \
+			fsetpos.o \
 			ftell.o \
 			fwrite.o \
 			getchar.o \
@@ -15,11 +26,16 @@ LIBOBJECTS=fclose.o \
 			printf.o \
 			putchar.o \
 			puts.o \
+			remove.o \
+			rename.o \
 			rewind.o \
 			snprintf.o \
+			sprintf.o \
 			sscanf.o \
 			vfprintf.o \
+			vprintf.o \
 			vsnprintf.o \
+			vsprintf.o \
 			vsscanf.o
 
 

@@ -23,6 +23,18 @@ SOFTWARE.
 */
 
 #pragma once
+#ifndef __MEGA_LIBGEN_H		// for compilers without #pragma once (vbcc)
+#define __MEGA_LIBGEN_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 char *dirname(char *path);
 char *basename(char *path);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __MEGA_LIBGEN_H
