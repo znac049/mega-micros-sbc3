@@ -1,0 +1,3 @@
+# Previews from "make previews"
+*.png
+__pycache__/

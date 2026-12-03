@@ -1,0 +1,4 @@
+Derived from IBM Plex Mono: Copyright (c) 2017 IBM Corp. with Reserved Font
+Name "Plex". This bitmap version is a Modified Version under the SIL Open
+Font License 1.1 (see OFL.txt), so it is called MegaMono, not Plex. The
+same licence applies to it.

@@ -1,0 +1,54 @@
+# Hand-drawn replacements for glyphs that don't convert well at 8 pixels
+# wide. fontconv.py --fix megamono.fix puts these in place of the
+# rendered ones.
+#
+# Each glyph is "char C" (or "char 0xNN"), then its rows, 8 wide: # is ink,
+# . is background. The row with " <" after it is the last one above the
+# baseline; the rows are placed so it lands there, whatever the cell height.
+
+char #
+..#..#..
+..#..#..
+.######.
+..#..#..
+..#..#..
+.######.
+..#..#..
+..#..#..
+..#..#.. <
+
+char $
+....#...
+..####..
+.#..#.#.
+.#..#...
+.#..#...
+..####..
+....#.#.
+....#.#.
+.#..#.#.
+..####.. <
+....#...
+
+char %
+.##...#.
+#..#..#.
+#..#.#..
+.##..#..
+....#...
+...#.##.
+..#.#..#
+..#.#..#
+.#...##. <
+
+char &
+..##....
+.#..#...
+.#..#...
+..##....
+..##....
+.#..#..#
+#....##.
+#....#..
+#...#.#.
+.###...# <
