@@ -36,17 +36,39 @@
 //
 // Clock: CLK2 is assumed to be the 40 MHz CPU clock (one of the MC10H640
 // outputs, in phase with the 68030's CLK).  All registers use its rising
-// edge; the CPU's /AS is sampled there.  Strobes and acknowledges are
-// gated with /AS, so they all go away as soon as the CPU ends the cycle.
+// edge; the CPU's /AS is sampled there.
+//
+// Timing (rev 2, December 2026).  On an EPM7128S-15 a path through the
+// logic array costs 15-24 ns, against a 25 ns clock, and the inputs need
+// up to 28 ns of setup.  So:
+//   * The cycle's state (the clock counter, DSACK0/1 and the RAM write
+//     strobes) is cleared asynchronously while /AS is negated.  Between
+//     back-to-back cycles /AS is high for only about one clock, which a
+//     register sampling /AS can miss; then the next cycle would start
+//     with DSACK already asserted.
+//   * /DSACK0, /DSACK1 and the RAM /WE lines come straight out of
+//     registers (about 8 ns from the clock), not through more logic.
+//   * /WE ends on the edge that asserts DSACK, a clock or more before the
+//     68030 negates /AS and changes the address.  (Before, /WE ended
+//     17-27 ns after its clock edge, after /AS had gone, so writes also
+//     landed at the next cycle's address.)
+//   * Nothing acts on the address at the first edge of a cycle, when it
+//     may not have reached the registers yet: decisions start at the
+//     second edge.
+// /RAM_OE, /ROM_CE, /UDS, /LDS and the I/O selects are still logic,
+// gated with /AS.
 
 module sbc3_glue #(
     // ---------------------------------------------------------------
     // PARAMETERS
     // ---------------------------------------------------------------
-    // Extra CLK2 cycles before DSACK for RAM and ROM.  0 gives the
-    // 68030's minimum 3-clock cycle.  At 40 MHz: 55 ns SRAM needs 1,
-    // a 100 ns 27C322 needs 3.
-    parameter RAM_WAIT     = 2,
+    // Extra CLK2 cycles before DSACK for RAM and ROM, counted from the
+    // first clock edge that sees /AS.  For RAM it also sets the write
+    // pulse: /WE is low from the second edge of the cycle to the edge
+    // that asserts DSACK, RAM_WAIT - 1 clocks, so 3 gives 50 ns at
+    // 40 MHz (55 ns SRAMs need 45 ns).  It must be at least 2.  A
+    // 100 ns 27C322 needs ROM_WAIT of 3 or more.
+    parameter RAM_WAIT     = 3,
     parameter ROM_WAIT     = 5,
     // RAM bank size in MB: 2 or 8.
     //   2: 512Kx8 SRAMs (AS6C4008, as drawn).  Bank 0 $000000-$1FFFFF,
@@ -201,7 +223,7 @@ module sbc3_glue #(
     reg        active;       // /AS has been seen at a clock edge
     reg  [7:0] cnt;          // clock edges of this cycle so far (saturating):
                              // 0 at the first edge with /AS asserted
-    reg        ack32, ack16; // terminate: 32-bit / 16-bit port
+    reg        ack32, ack16; // DSACK0 (32-bit port) and DSACK1 (both ports)
     reg        berr;
     reg        dtack_s, vpa_s;
     reg        vma;
@@ -234,14 +256,62 @@ module sbc3_glue #(
     // With e registered, E is high while ecnt is E_LOW .. E_DIV-1,
     // and falls on the edge where ecnt wraps to 0.
 
-    always @(posedge clk2 or negedge reset_n)
-        if (!reset_n) begin
-            overlay <= 1'b1;
-            dbg_berr_n <= 1'b1;
+    // How an I/O or interrupt acknowledge cycle ends.  A 6800-style
+    // cycle ends a read 2 clocks before E falls, and a write as it falls,
+    // so the data is still driven when the peripheral latches it.
+    wire io_ack    = vma ? (rd ? (ecnt == E_DIV - 3) : (ecnt == E_DIV - 1))
+                   : t_duart ? (duart_go && duart_set == 4'd0 &&
+                                (dtack_s || !DUART_DTACK))
+                   : (dtack_s && n >= DTACK_MIN);
+    // A device answering with /VPA: start VMA with the next E low phase.
+    wire vma_start = !vma && !io_ack && vpa_s && n >= DTACK_MIN && !iack &&
+                     (ecnt == E_DIV - 1);
+
+    // ---------------------------------------------------------------
+    // The cycle's state: cleared asynchronously while /AS is negated, so
+    // every cycle starts from nothing however briefly /AS goes high
+    // between cycles, and DSACK and /WE end without waiting for a clock.
+    // ---------------------------------------------------------------
+    wire cyc_clr = as1_n || !reset_n;
+    reg  [3:0] ram0_we, ram1_we;
+    // /WE: from the second edge (n = 1) to the edge that asserts DSACK
+    // (n = RAM_WAIT), RAM_WAIT - 1 clocks.
+    wire we_now = t_ram && !rd && (n >= 1) && (n < RAM_WAIT);
+
+    always @(posedge clk2 or posedge cyc_clr)
+        if (cyc_clr) begin
             active  <= 1'b0;
             cnt     <= 8'd0;
             ack32   <= 1'b0;
             ack16   <= 1'b0;
+            ram0_we <= 4'b0000;
+            ram1_we <= 4'b0000;
+        end else begin
+            active <= 1'b1;
+            if (cnt != 8'hFF)
+                cnt <= cnt + 8'd1;
+
+            ram0_we <= (we_now && !ram_bank) ? lane : 4'b0000;
+            ram1_we <= (we_now &&  ram_bank) ? lane : 4'b0000;
+
+            if (n >= 1) begin
+                if (t_ram) begin
+                    if (n >= RAM_WAIT) begin
+                        ack32 <= 1'b1;
+                        ack16 <= 1'b1;
+                    end
+                end else if (t_rom) begin
+                    if (n >= ROM_WAIT)
+                        ack16 <= 1'b1;
+                end else if (!t_none && io_ack)
+                    ack16 <= 1'b1;
+            end
+        end
+
+    always @(posedge clk2 or negedge reset_n)
+        if (!reset_n) begin
+            overlay <= 1'b1;
+            dbg_berr_n <= 1'b1;
             berr    <= 1'b0;
             dtack_s <= 1'b0;
             vpa_s   <= 1'b0;
@@ -271,16 +341,11 @@ module sbc3_glue #(
             vpa_s   <= USE_VPA ? !vpa_n : 1'b0;
 
             if (as1_n) begin
-                active <= 1'b0;
-                cnt    <= 8'd0;
-                ack32  <= 1'b0;
-                ack16  <= 1'b0;
                 berr   <= 1'b0;
                 vma    <= 1'b0;
-            end else begin
-                active <= 1'b1;
-                if (cnt != 8'hFF)
-                    cnt <= cnt + 8'd1;
+            end else if (n >= 1) begin
+                // From the second edge of the cycle: the address has
+                // reached the registers by then.
 
                 // The first ROM-space access ends the reset overlay.
                 if (hi_ok && !cpuspace && region == 2'b11)
@@ -288,27 +353,10 @@ module sbc3_glue #(
 
                 if (t_none)
                     berr <= 1'b1;
-                else if (t_ram)
-                    ack32 <= (n >= RAM_WAIT);
-                else if (t_rom)
-                    ack16 <= (n >= ROM_WAIT);
-                else begin
+                else if (!t_ram && !t_rom) begin
                     // I/O or interrupt acknowledge, on the backplane.
-                    if (vma) begin
-                        // 6800-style cycle: end a read 2 clocks before E
-                        // falls; end a write as it falls, so the data is
-                        // still driven when the peripheral latches it.
-                        if (rd ? (ecnt == E_DIV - 3) : (ecnt == E_DIV - 1))
-                            ack16 <= 1'b1;
-                    end else if (t_duart ? (duart_go && duart_set == 4'd0 &&
-                                            (dtack_s || !DUART_DTACK))
-                                         : (dtack_s && n >= DTACK_MIN))
-                        ack16 <= 1'b1;
-                    else if (vpa_s && n >= DTACK_MIN && !iack) begin
-                        // Start VMA with the next E low phase.
-                        if (ecnt == E_DIV - 1)
-                            vma <= 1'b1;
-                    end
+                    if (vma_start)
+                        vma <= 1'b1;
 
                     if (n >= BERR_TIMEOUT && !ack16 && !vma) begin
                         berr <= 1'b1;
@@ -324,12 +372,13 @@ module sbc3_glue #(
         end
 
     // ---------------------------------------------------------------
-    // Outputs (all gated with /AS)
+    // Outputs
     // ---------------------------------------------------------------
     wire cyc = !as1_n && active;      // from the first clock edge
 
-    assign ds1_n = !(!as1_n && (ack16 || ack32));
-    assign ds0_n = !(!as1_n && ack32);
+    // Straight from registers (cleared with /AS): see the cycle state.
+    assign ds1_n = !ack16;
+    assign ds0_n = !ack32;
     // /BERR is shared with the backplane, so it's only driven while
     // needed: low during the bus error, then actively high for one to two
     // clocks after /AS negates, then released.  The only pull-up is 10K
@@ -348,20 +397,10 @@ module sbc3_glue #(
     wire ram1 = cyc && t_ram &&  ram_bank;
     assign ram0_oe_n = !(ram0 && rd);
     assign ram1_oe_n = !(ram1 && rd);
-    // The write strobes end one clock after DSACK asserts, half a clock
-    // before /AS negates, instead of with /AS.  The 68030 only holds the
-    // address for a few ns after /AS negates, less than the CPLD's delay
-    // from /AS to /WE, so ending /WE with /AS let the address change
-    // while /WE was still low: writes also landed at the next cycle's
-    // address.  The pulse is (RAM_WAIT + 1) clocks long, 50 ns with
-    // RAM_WAIT = 1 at 40 MHz; 55 ns SRAMs need 45 ns.
-    reg ack32_q;
-    always @(posedge clk2 or negedge reset_n)
-        if (!reset_n) ack32_q <= 1'b0;
-        else          ack32_q <= ack32 && !as1_n;
-    wire ram_wr = !rd && !ack32_q;
-    assign ram0_we_n = ~({4{ram0 && ram_wr}} & lane);
-    assign ram1_we_n = ~({4{ram1 && ram_wr}} & lane);
+    // The write strobes come straight from registers (see the cycle
+    // state): they end on the edge that asserts DSACK.
+    assign ram0_we_n = ~ram0_we;
+    assign ram1_we_n = ~ram1_we;
     assign rom_ce_n  = !(cyc && t_rom && rd);
 
     wire busy = cyc && t_bus;
