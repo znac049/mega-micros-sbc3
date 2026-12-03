@@ -6,7 +6,7 @@ endif
 # for the serial console. The changes for the board are in kilo.c, marked
 # with MEGA_MICROS; see README.md.
 
-DISKS = tools
+DISKS = tools romdisk
 
 -include $(MEGA_MICROS_DIR)/src/diskimages/stdenv.mk
 

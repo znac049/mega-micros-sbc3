@@ -152,7 +152,7 @@ static void quiet_devices(void) {
 #define ACRTC_DR        (*(volatile uint16_t *)0xAA0002)
 #define DAC_PIXEL_MASK  (*(volatile uint8_t *)0xA90005)
 #define ACRTC_SR_WFR    0x02
-#define ACRTC_IDLE      0x23            // CED, WFR, WFE: after an abort
+#define ACRTC_IDLE      0x23            // CED, WFR, WFE: set after an abort
 
 static void acrtc_reg(uint16_t reg, uint16_t val) {
     ACRTC_AR = reg;
@@ -181,8 +181,12 @@ static bool_t reset_acrtc(void) {
     int ok = OK;
 
     acrtc_reg(0x02, 0x8000);            // CCR: abort, which empties the FIFOs
-    if ((ACRTC_SR & 0xff) != ACRTC_IDLE) {
-        return NO;                      // no card (or not one we know)
+    if ((ACRTC_SR & ACRTC_IDLE) != ACRTC_IDLE) {
+        // Not the ACRTC we know. Don't leave it aborted, though: while
+        // CCR's ABT bit is set it ignores every command, so EmuTOS's
+        // and fVDI's drawing would never appear.
+        acrtc_reg(0x02, 0x0200);
+        return NO;
     }
 
     acrtc_reg(0x04, 0x8028);            // OMR, stopped while it's set up
