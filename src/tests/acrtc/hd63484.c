@@ -27,26 +27,39 @@ const char *hd63484_strerror(int err)
     }
 }
 
+/*
+ * Bus access. RS is A1, so register `reg` (0 or 1) is at base + 2 * reg.
+ * Every access is a 16-bit word. Build with -DHD63484_TRACE to print each
+ * one (very slow: status polls are traced too).
+ */
+#ifndef HD63484_BUS_WRITE
 void hd63484_bus_write(int reg, int val) {
-    uint16_t *p = (uint16_t *)(HD63484_BASE_ADDR + (reg<<1));
+    volatile uint16_t *p =
+        (volatile uint16_t *)(HD63484_BASE_ADDR + reg * HD63484_RS_STRIDE);
 
+#ifdef HD63484_TRACE
     printf("WR(%d) -> %04x\n", reg, val);
-
-    *p = val;
+#endif
+    *p = (uint16_t)val;
 }
 
 uint16_t hd63484_bus_read(int reg) {
-    uint16_t *p = (uint16_t *)(HD63484_BASE_ADDR + (reg<<1));
+    volatile uint16_t *p =
+        (volatile uint16_t *)(HD63484_BASE_ADDR + reg * HD63484_RS_STRIDE);
     uint16_t val = *p;
 
     if (reg == 0) {
-        val &= 0xff;
+        val &= 0xff;            // the status register is 8 bits
     }
-    
+#ifdef HD63484_TRACE
     printf("rd(%d) <- %04x\n", reg, val);
-
+#endif
     return val;
 }
+#else
+void hd63484_bus_write(int reg, int val) { HD63484_BUS_WRITE(reg, val); }
+uint16_t hd63484_bus_read(int reg) { return HD63484_BUS_READ(reg); }
+#endif
 
 /* ------------------------------------------------------------------------- */
 /* Direct-access registers                                                   */
@@ -552,10 +565,23 @@ int hd63484_init(const hd63484_config_t *c)
      *    $23, CCR.ABT = 1, OMR.MIS/STR = 0, everything else undefined, and
      *    HSYNC held low until STR is set.) */
     hd63484_write_reg(HD63484_REG_CCR, HD63484_CCR_ABT);
-    sr = hd63484_read_status();
-    if ((sr & (HD63484_SR_CED | HD63484_SR_WFR | HD63484_SR_WFE)) !=
-        (HD63484_SR_CED | HD63484_SR_WFR | HD63484_SR_WFE))
-        return HD63484_ERR_NO_DEVICE;
+
+    /*    The status takes a moment to settle after the abort: read straight
+     *    away, on the ACRTC-3 it isn't $23 yet. So poll for it. And never
+     *    return with ABT set: while it is, the chip ignores every command. */
+    {
+        const uint8_t idle = HD63484_SR_CED | HD63484_SR_WFR | HD63484_SR_WFE;
+        unsigned long n = 10000;
+
+        do {
+            sr = hd63484_read_status();
+        } while ((sr & idle) != idle && --n);
+
+        if ((sr & idle) != idle) {
+            hd63484_write_reg(HD63484_REG_CCR, 0);
+            return HD63484_ERR_NO_DEVICE;
+        }
+    }
 
     /* 2. Stop the timing generator while we program it (OMR.STR = 0). */
     acrtc.omr = build_omr(c);
