@@ -70,3 +70,6 @@ set_location_assignment PIN_20 -to rom_ce_n
 set_location_assignment PIN_30 -to duart_ce_n
 set_location_assignment PIN_41 -to b24_n
 set_location_assignment PIN_39 -to b25_n
+
+set_global_assignment -name LAST_QUARTUS_VERSION "13.0 SP1"
+set_global_assignment -name RESERVE_ALL_UNUSED_PINS_NO_OUTPUT_GND "AS INPUT TRI-STATED"

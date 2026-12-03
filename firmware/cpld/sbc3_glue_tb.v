@@ -22,7 +22,9 @@ module sbc3_glue_tb;
 
     pullup (be_n);
 
-    sbc3_glue dut (
+    // /VPA is turned on here (the board leaves it off) so the 6800-style
+    // cycle can be tested; everything else uses the design's defaults.
+    sbc3_glue #(.USE_VPA(1)) dut (
         .clk2(clk2), .reset_n(reset_n), .as1_n(as1_n), .rw3(rw3),
         .siz(siz), .fc(fc), .a_hi(addr[31:16]), .a_lo(addr[3:0]),
         .sel_n(sel_n), .irq_n(irq_n), .dtack_n(dtack_n), .vpa_n(vpa_n),
@@ -57,6 +59,8 @@ module sbc3_glue_tb;
     integer errors = 0;
     integer clocks;
     reg [3:0] we_seen0, we_seen1;
+    reg we_first, we_with_ds;    // /WE at the first sample; /WE with DSACK
+    integer we_clocks;           // samples with a /WE low
     reg oe0_seen, oe1_seen, rom_seen, duart_seen, uds_seen, lds_seen;
     reg b24_seen, b25_seen, vma_seen, e_at_end;
     reg [1:0] term;      // 3 = 32-bit, 2 = 16-bit, 1 = bus error
@@ -69,6 +73,7 @@ module sbc3_glue_tb;
             we_seen0 = 0; we_seen1 = 0; oe0_seen = 0; oe1_seen = 0;
             rom_seen = 0; duart_seen = 0; uds_seen = 0; lds_seen = 0;
             b24_seen = 0; b25_seen = 0; vma_seen = 0;
+            we_first = 0; we_with_ds = 0; we_clocks = 0;
             @(negedge clk2); as1_n = 0; clocks = 0;
             term = 0;
             while (term == 0) begin
@@ -76,6 +81,11 @@ module sbc3_glue_tb;
                 clocks = clocks + 1;
                 we_seen0 = we_seen0 | ~ram0_we_n;
                 we_seen1 = we_seen1 | ~ram1_we_n;
+                if (~ram0_we_n || ~ram1_we_n) begin
+                    we_clocks = we_clocks + 1;
+                    if (clocks == 1) we_first = 1;
+                    if (!ds0_n || !ds1_n) we_with_ds = 1;
+                end
                 oe0_seen = oe0_seen | ~ram0_oe_n;
                 oe1_seen = oe1_seen | ~ram1_oe_n;
                 rom_seen = rom_seen | ~rom_ce_n;
@@ -96,6 +106,11 @@ module sbc3_glue_tb;
             e_at_end = e;
             @(posedge clk2); @(negedge clk2);   // S4/S5: data latched
             as1_n = 1;
+            #3;                     // the asynchronous clear
+            if (!ds1_n || !ds0_n || ram0_we_n != 4'hF || ram1_we_n != 4'hF) begin
+                $display("FAIL: DSACK or /WE not released at once by /AS at %h", a);
+                errors = errors + 1;
+            end
             @(posedge clk2);
             if (!ds1_n || !ds0_n || be_n === 1'b0) begin
                 $display("FAIL: termination still asserted after /AS at %h", a);
@@ -123,15 +138,19 @@ module sbc3_glue_tb;
         check(rom_seen && term == 2, "overlay: read at 4 goes to ROM");
         // First ROM-space access clears it.
         cycle(32'h00C00008, 3'b110, 2'b10, 1);
-        check(rom_seen && term == 2 && clocks == 1 + 3,
-              "ROM at $C00008: 16-bit, 3 wait states (6-clock cycle)");
+        check(rom_seen && term == 2 && clocks == 1 + dut.ROM_WAIT,
+              "ROM at $C00008: 16-bit, ROM_WAIT wait states");
         cycle(32'h00000000, 3'b101, 2'b00, 1);
         check(oe0_seen && !rom_seen && term == 3, "after ROM access: RAM at 0, 32-bit");
-        check(clocks == 1 + 1, "RAM: 1 wait state (4-clock cycle)");
+        check(clocks == 1 + dut.RAM_WAIT, "RAM read: RAM_WAIT wait states");
 
         // RAM byte lanes for writes.
         cycle(32'h00001000, 3'b101, 2'b00, 0);
         check(we_seen0 == 4'b1111 && we_seen1 == 0, "long write: all four WE, bank 0");
+        check(clocks == 1 + dut.RAM_WAIT, "RAM write: RAM_WAIT wait states");
+        check(!we_first, "RAM write: no /WE at the first edge of the cycle");
+        check(!we_with_ds, "RAM write: /WE has ended before DSACK is seen");
+        check(we_clocks == dut.RAM_WAIT - 1, "RAM write: /WE low for RAM_WAIT - 1 clocks");
         cycle(32'h00001001, 3'b101, 2'b01, 0);
         check(we_seen0 == 4'b0100, "byte write at +1: WE2 only");
         cycle(32'h00001003, 3'b101, 2'b01, 0);
@@ -143,11 +162,25 @@ module sbc3_glue_tb;
         cycle(32'h00001003, 3'b101, 2'b10, 0);
         check(we_seen0 == 4'b0001, "misaligned word at +3: WE0");
         cycle(32'h00200000, 3'b101, 2'b00, 0);
-        check(we_seen1 == 4'b1111 && we_seen0 == 0, "$200000: bank 1 (2 MB banks)");
-        cycle(32'h00400000, 3'b101, 2'b00, 1);
-        check(term == 1, "$400000: bus error (above 4 MB)");
+        check(we_seen0 == 4'b1111 && we_seen1 == 0, "$200000: bank 0 (8 MB banks)");
+        cycle(32'h10000000, 3'b101, 2'b00, 0);
+        check(we_seen1 == 4'b1111 && we_seen0 == 0, "$10000000: bank 1");
+        check(!we_with_ds, "bank 1 write: /WE has ended before DSACK is seen");
+        cycle(32'h10800000, 3'b101, 2'b00, 1);
+        check(term == 1, "$10800000: bus error (above bank 1)");
         cycle(32'h01000000, 3'b101, 2'b00, 1);
-        check(term == 1, "$01000000: bus error (full decode)");
+        check(oe0_seen && term == 3, "$01000000: bank 0 again (A31-A24 ignored)");
+
+        // Back-to-back RAM cycles with /AS high for only 5 ns, between
+        // clock edges: the second must still wait its full count.
+        cycle(32'h00002000, 3'b101, 2'b00, 1);
+        @(negedge clk2); as1_n = 1; #5 as1_n = 0;
+        clocks = 0;
+        while (ds0_n) begin @(negedge clk2); clocks = clocks + 1; end
+        check(clocks >= 1 + dut.RAM_WAIT,
+              "5 ns /AS gap: next cycle waits its full count (no stale DSACK)");
+        @(posedge clk2); @(negedge clk2); as1_n = 1;
+        @(posedge clk2);
 
         // ROM writes are ignored but acknowledged.
         cycle(32'h00C00000, 3'b101, 2'b10, 0);
@@ -155,8 +188,8 @@ module sbc3_glue_tb;
 
         // 68681 at $AD0001 (byte read).
         cycle(32'h00AD0001, 3'b101, 2'b01, 1);
-        check(duart_seen && lds_seen && !uds_seen && term == 2,
-              "68681: /68681_CE, /LDS, ended by /DTACK, 16-bit");
+        check(duart_seen && !lds_seen && !uds_seen && term == 2,
+              "68681: /68681_CE (no backplane strobes), ended by /DTACK, 16-bit");
         // Card on the backplane, word access.
         cycle(32'h00AB0000, 3'b101, 2'b10, 0);
         check(uds_seen && lds_seen && !duart_seen && term == 2,
