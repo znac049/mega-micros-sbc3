@@ -52,6 +52,7 @@ SOFTWARE.
 #define CF_CMD_WRITE_SECTORS	0x30
 #define CF_CMD_IDENTIFY	        0xEC
 #define CF_CMD_SET_FEATURE	    0xEF
+#define CF_CMD_STANDBY_IMMEDIATE 0xE0
 
 #define CF_FEATURE_8BIT         0x01    // enable 8-bit data transfers
 #define CF_FEATURE_16BIT        0x81    // disable them: back to 16-bit
@@ -114,7 +115,18 @@ typedef struct cf_info cf_info_t;
 
 int _cf_wait_busy(void);
 void _cf_wait_data(void);
+// What cf_card_state() sees in a drive position
+typedef enum {
+    CF_CARD_ABSENT,         // nothing there
+    CF_CARD_BUSY,           // a card, still starting up (or busy)
+    CF_CARD_READY,          // a card, ready for commands
+} cf_card_state_t;
+
 int cf_init(void);
+int cf_setup_drive(uint8_t drive_num);
+cf_card_state_t cf_card_state(uint8_t drive_num);
+bool_t cf_wait_card_ready(uint8_t drive_num, uint32_t timeout_ms);
+int cf_standby(uint8_t drive_num);
 int cf_read(uint8_t drive_num, uint32_t sector, uint8_t *buffer);
 int cf_write(uint8_t drive_num, uint32_t sector, const uint8_t *buffer);
 int cf_identify(uint8_t drive_num, cf_info_t *info);

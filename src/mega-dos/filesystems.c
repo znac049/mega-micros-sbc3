@@ -518,31 +518,11 @@ int vfs_init(void) {
     }
 
     // Anything we can mount?
-    // printk("vfs_init: what can we mount?\n");
     for (int bd=0; bd<MAX_BLOCK_DEVICES; bd++) {
         block_device_t *dev = &block_devices[bd];
 
-        if (dev->active == YES) {
-            vmp_t *mp;
-
-            // printk("Looking at blockdev '%s'\n", dev->name);
-
-            if ((mp = attempt_to_mount(dev)) == NULL) {
-                printk("vfs_init: %s not mounted\n", dev->name);
-            }
-            else {
-                int slot = add_array_item(vfs_mounts_array, (uintptr_t)mp);
-
-                if (slot == NOT_OK) {
-                    printk("No space for mount in mount table\n");
-                    free(mp);
-                    res = NOT_OK;
-                }
-                else {
-                    mp->index = slot;
-                    printk("%s: mounted as %s\n", mp->dev_driver->name, mp->fs_driver->name);
-                }
-            }
+        if ((dev->active == YES) && (vfs_mount_device(dev) == NULL) && (errno == ENOSPC)) {
+            res = NOT_OK;
         }
     }
 
@@ -558,6 +538,117 @@ int vfs_init(void) {
     }
 
     return res;
+}
+
+/*
+ * Mount the filesystem on a block device, and add it to the mount table.
+ * Returns the mount, or NULL (with errno ENOSPC if the table is full).
+ */
+vmp_t *vfs_mount_device(block_device_t *dev) {
+    vmp_t *mp = attempt_to_mount(dev);
+    int slot;
+
+    if (mp == NULL) {
+        printk("%s: not mounted\n", dev->name);
+        errno = ENODEV;
+        return NULL;
+    }
+
+    slot = add_array_item(vfs_mounts_array, (uintptr_t)mp);
+    if (slot == NOT_OK) {
+        printk("No space for mount in mount table\n");
+        free(mp);
+        errno = ENOSPC;
+        return NULL;
+    }
+
+    mp->index = slot;
+    printk("%s: mounted as %s\n", mp->dev_driver->name, mp->fs_driver->name);
+
+    return mp;
+}
+
+/*
+ * Is a file open on something mounted from this block device? Says which,
+ * if so.
+ */
+bool_t vfs_device_busy(block_device_t *dev) {
+    for (int fd=0; fd<MAX_FILES; fd++) {
+        vfile_t *file = (vfile_t *)get_array_item(vfs_files_array, fd);
+
+        if ((file != NULL) && (file->open == YES) &&
+            (file->mp != NULL) && (file->mp->dev_driver == dev)) {
+            printk("%s: '%s' is open\n", file->mp->name, file->path);
+            return YES;
+        }
+    }
+
+    return NO;
+}
+
+/*
+ * Unmount whatever is mounted from a block device.
+ *
+ * Normally (gone = NO) this is a tidy unmount: it fails with EBUSY if a
+ * file on it is open, so nothing is pulled from under a script, say.
+ *
+ * gone = YES is for a card that has already been taken out: the device is
+ * marked inactive first, so nothing tries to talk to it, and any files open
+ * on it are closed (whatever they hadn't written is lost).
+ *
+ * Either way, a current directory on it moves to /rom0. Returns how many
+ * mounts went, or NOT_OK.
+ */
+int vfs_unmount_device(block_device_t *dev, bool_t gone) {
+    int count = 0;
+
+    if (gone == YES) {
+        dev->active = NO;
+    }
+
+    for (int i=0; i<MAX_MOUNTS; i++) {
+        vmp_t *mp = (vmp_t *)get_array_item(vfs_mounts_array, i);
+
+        if ((mp == NULL) || (mp->mounted != YES) || (mp->dev_driver != dev)) {
+            continue;
+        }
+
+        // Files open on it
+        for (int fd=0; fd<MAX_FILES; fd++) {
+            vfile_t *file = (vfile_t *)get_array_item(vfs_files_array, fd);
+
+            if ((file == NULL) || (file->open == NO) || (file->mp != mp)) {
+                continue;
+            }
+
+            if (gone == NO) {
+                printk("%s: '%s' is open\n", mp->name, file->path);
+                errno = EBUSY;
+                return NOT_OK;      // vfs_device_busy() first avoids this
+            }
+
+            printk("%s: '%s' was open - closed\n", mp->name, file->path);
+            bios_close(fd);
+        }
+
+        if ((cwd.open == YES) && (cwd.mp == mp)) {
+            bios_chdir("/rom0");
+        }
+
+        mp->fs_driver->api.fs.unmount(mp);
+        printk("%s: unmounted\n", mp->name);
+
+        mp->mounted = NO;
+        mp->dev_driver = NULL;
+        mp->fs_driver = NULL;
+        mp->name[0] = EOS;
+
+        free_array_item(vfs_mounts_array, i);
+        free(mp);
+        count++;
+    }
+
+    return count;
 }
 
 int vfs_shutdown(void) {

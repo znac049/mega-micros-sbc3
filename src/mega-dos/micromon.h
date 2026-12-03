@@ -115,6 +115,14 @@ int bd_write(block_device_t *dev, uint32_t block_num, uint8_t *buff);
 
 //block_devices/cf_block.c
 int create_cf_devs(void);
+int cf_add_card(int drive_num);
+bool_t cf_dev_on_drive(block_device_t *dev, int drive_num);
+
+
+// cf_hotplug.c
+void cf_hotplug_poll(void);
+void handle_eject_command(int argc, char *argv[]);
+void handle_mount_command(int argc, char *argv[]);
 
 
 //block_devices/rom_block.c
@@ -206,6 +214,9 @@ void handle_eval_command(char *cmdline);
 
 // filesystems.c
 int vfs_init(void);
+vmp_t *vfs_mount_device(block_device_t *dev);
+int vfs_unmount_device(block_device_t *dev, bool_t gone);
+bool_t vfs_device_busy(block_device_t *dev);
 int vfs_shutdown(void);
 vmp_t *vfs_get_mount(int i);
 

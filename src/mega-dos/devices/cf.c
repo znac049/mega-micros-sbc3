@@ -30,34 +30,37 @@ SOFTWARE.
 
 #include "micromon.h"
 
-int cf_init(void) {
+/*
+ * Get the card in drive_num's position ready for use: interrupts off and
+ * 16-bit transfers. Used at boot and when a card is plugged in.
+ */
+int cf_setup_drive(uint8_t drive_num) {
     uint8_t status;
 
     /*
-     * Select the master explicitly. The card isn't reset by a warm
-     * reset, so it may still have drive 1 selected from the last
-     * cf_drive_ready() call - and commands sent to a missing slave
-     * are aborted.
-     */
-    *cf_reg_lba3 = 0xe0;
-    CF_DELAY_400NS();
-
-    /*
-     * Diable IRQs - harmless on boards that don't have
-     * /CS2 connected - it will write cf_reg_lba3
-     * instead
+     * Diable IRQs - harmless on boards that don't have /CS2 connected -
+     * it will write cf_reg_lba3 instead, so select the drive after it.
      */
     *cf_reg_dev_ctrl = CF_CTRL_NIEN;
+
+    /*
+     * Select the drive explicitly. The card isn't reset by a warm reset,
+     * so it may still have drive 1 selected from the last
+     * cf_drive_ready() call - and commands sent to a missing slave are
+     * aborted.
+     */
+    *cf_reg_lba3 = 0xe0 | (drive_num ? 0x10 : 0);
+    CF_DELAY_400NS();
 
     if (_cf_wait_busy() == NOT_OK) {
         printk("CF: timed out waiting for card (status=$%02X)\n", *cf_reg_status);
         return NOT_OK;
     }
 
-	*cf_reg_feature = CF_FEATURE_16BIT;
+    *cf_reg_feature = CF_FEATURE_16BIT;
     *cf_reg_command = CF_CMD_SET_FEATURE;
 
-      /*
+    /*
      * The card may take up to 400nS to set BSY after a command is
      * written - reading status before then gives a stale result.
      */
@@ -68,22 +71,100 @@ int cf_init(void) {
         return NOT_OK;
     }
 
-    if (*cf_reg_status & CF_ST_ERROR) {
-        return NOT_OK;
-    }
-
     /*
-     * Report, but don't fail, on an error here - the old code ignored
-     * it and detection still worked. cf_drive_ready() decides whether
-     * a card is really there.
+     * Report, but don't fail, on an error here: cards start in 16-bit
+     * mode anyway, and cf_drive_ready() decides whether a card is really
+     * there.
      */
     status = *cf_reg_status;
     if (status & CF_ST_ERROR) {
         printk("CF: SET FEATURES (16-bit) rejected (status=$%02X, error=$%02X)\n",
             status, *cf_reg_error);
-     }
+    }
 
     return OK;
+}
+
+int cf_init(void) {
+    return cf_setup_drive(CF_DRIVE_MASTER);
+}
+
+/*
+ * A quick look at whether there's a card in drive_num's position, for
+ * noticing one being plugged in or pulled out. With no card, nothing
+ * drives the bus and the status register reads $00 (or $FF). A card
+ * that's still starting up shows BSY.
+ */
+cf_card_state_t cf_card_state(uint8_t drive_num) {
+    uint8_t status;
+
+    if (drive_num > 1) {
+        return CF_CARD_ABSENT;
+    }
+
+    *cf_reg_lba3 = 0xe0 | (drive_num ? 0x10 : 0);
+    CF_DELAY_400NS();
+    status = *cf_reg_status;
+
+    // Leave the master selected, as everything else expects
+    if (drive_num != CF_DRIVE_MASTER) {
+        *cf_reg_lba3 = 0xe0;
+    }
+
+    if ((status == 0x00) || (status == 0xff)) {
+        return CF_CARD_ABSENT;
+    }
+
+    if (status & CF_ST_BUSY) {
+        return CF_CARD_BUSY;
+    }
+
+    return ((status & (CF_ST_RDY | CF_ST_DSC)) == (CF_ST_RDY | CF_ST_DSC)) ?
+        CF_CARD_READY : CF_CARD_BUSY;
+}
+
+/*
+ * Wait up to timeout_ms for a card that's just been plugged in to finish
+ * starting up. Returns YES once it's ready.
+ */
+bool_t cf_wait_card_ready(uint8_t drive_num, uint32_t timeout_ms) {
+    uint32_t start = bios_ticks();
+
+    do {
+        cf_card_state_t state = cf_card_state(drive_num);
+
+        if (state == CF_CARD_READY) {
+            return YES;
+        }
+        if (state == CF_CARD_ABSENT) {
+            return NO;
+        }
+    } while (bios_ticks() - start < timeout_ms);
+
+    return NO;
+}
+
+/*
+ * Tell the card to finish anything it's still writing and spin down
+ * (STANDBY IMMEDIATE), before it's taken out.
+ */
+int cf_standby(uint8_t drive_num) {
+    if (_cf_wait_busy() == NOT_OK) {
+        return NOT_OK;
+    }
+
+    *cf_reg_lba3 = 0xe0 | (drive_num ? 0x10 : 0);
+    CF_DELAY_400NS();
+    *cf_reg_command = CF_CMD_STANDBY_IMMEDIATE;
+    CF_DELAY_400NS();
+
+    if (_cf_wait_busy() == NOT_OK) {
+        return NOT_OK;
+    }
+
+    *cf_reg_lba3 = 0xe0;
+
+    return (*cf_reg_status & CF_ST_ERROR) ? NOT_OK : OK;
 }
 
 /*

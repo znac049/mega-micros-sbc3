@@ -95,7 +95,7 @@ static int cf_dev_write_block(block_device_t *dev, uint32_t block_num, uint8_t *
     return OK;
 }
 
-static block_device_t *new_dev(void) {
+static block_device_t *new_dev(int drive_num) {
     block_device_t *dev = find_free_device_slot();
 
     if (dev == NULL) {
@@ -110,6 +110,7 @@ static block_device_t *new_dev(void) {
 
     strcpy(dev->name, "cf");
 
+    dev->private.data.cf.drive_num = drive_num;
     dev->private.data.cf.start_sector = 0;
     dev->private.data.cf.num_sectors = 0;
 
@@ -135,7 +136,7 @@ static int probe_cf_card(int drive_num) {
 
             printk("number of partitions found: %d\n", dk_info.num_partitions);
             for (int i=0; i<dk_info.num_partitions; i++) {
-                block_device_t *dev = new_dev();
+                block_device_t *dev = new_dev(drive_num);
 
                 if (dev == NULL) {
                     printk("Couldn't grab a block_device_t entry\n");
@@ -149,7 +150,7 @@ static int probe_cf_card(int drive_num) {
             }
         }
         else {
-            block_device_t *dev = new_dev();
+            block_device_t *dev = new_dev(drive_num);
 
             if (dev == NULL) {
                 return NOT_OK;
@@ -160,6 +161,55 @@ static int probe_cf_card(int drive_num) {
     }
 
     return OK;
+}
+
+/*
+ * Is dev one of the block devices for the card in drive_num's position?
+ * (Its read routine says it's a CF device.)
+ */
+bool_t cf_dev_on_drive(block_device_t *dev, int drive_num) {
+    return (dev->active == YES) &&
+           (dev->read_block == cf_dev_read_block) &&
+           (dev->private.data.cf.drive_num == drive_num);
+}
+
+/*
+ * A card has been plugged in: get it ready and make block devices for it
+ * (one per partition) and initialise them. Returns how many were made, or
+ * NOT_OK.
+ */
+int cf_add_card(int drive_num) {
+    bool_t had[MAX_BLOCK_DEVICES];
+    int made = 0;
+
+    if (cf_setup_drive(drive_num) != OK) {
+        return NOT_OK;
+    }
+
+    for (int i=0; i<MAX_BLOCK_DEVICES; i++) {
+        had[i] = block_devices[i].active;
+    }
+
+    int res = probe_cf_card(drive_num);
+
+    for (int i=0; i<MAX_BLOCK_DEVICES; i++) {
+        block_device_t *bd = &block_devices[i];
+
+        if ((had[i] == NO) && (bd->active == YES)) {
+            if (res != OK) {
+                bd->active = NO;        // a half-read partition table
+            }
+            else if (bd->init(bd) == NOT_OK) {
+                printk("%s init failed!\n", bd->name);
+                bd->active = NO;
+            }
+            else {
+                made++;
+            }
+        }
+    }
+
+    return (res == OK) ? made : NOT_OK;
 }
 
 int create_cf_devs(void) {

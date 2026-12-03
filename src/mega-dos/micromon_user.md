@@ -127,6 +127,21 @@ A time of `-` means it was never set (it was written without the RTC). Character
 ```
 ```
 
+### eject - get a CF card ready to take out
+#### Synopsis
+```
+eject [cf0|cf1]
+```
+#### Details
+Unmounts every partition of the CF card in drive 0 (or the drive given: `0`, `cf1` and `cf0a` all work), so everything written to it is on the card, and puts the card into standby. Then it can be pulled out. If a file on the card is open (a script running from it, say), nothing is unmounted and the eject fails. A current directory on the card moves to `/rom0`.
+
+While the monitor waits at its prompt, it notices cards going in and out:
+
+- a card plugged in is set up and its partitions mounted, as at startup;
+- a card pulled out is unmounted. If it wasn't ejected first, a warning says so: anything not yet written to it is lost, and its filesystem may need checking.
+
+Nothing is noticed while a command or program is running; that waits for the prompt.
+
 ### eval - evaluate expressions
 __Shortform__: **=**
 #### Synopsis
@@ -210,6 +225,14 @@ Makes each **_<directory>_**, with permissions 755. The directory it goes in mus
 #### Synopsis
 ```
 ```
+
+### mount - mount a CF card that's still in
+#### Synopsis
+```
+mount [cf0|cf1]
+```
+#### Details
+Mounts the partitions of a CF card that was ejected but not taken out, or that couldn't be mounted when it went in. A card that's plugged in is mounted without this.
 
 ### pwd - print current directory
 #### Synopsis

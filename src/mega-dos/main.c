@@ -61,11 +61,13 @@ static command_t commands[] = {
     {"dir",         0, COMMAND, {handle_dir_command},       VEC},
     {"disassemble", 3, COMMAND, {handle_disasm_command},    VEC},
     {"e2test",      0, COMMAND, {handle_e2test_command},    VEC},
+    {"eject",       0, COMMAND, {handle_eject_command},     VEC},
     {"eval",        2, COMMAND, {handle_eval_command},      STR},
     {"go",          0, COMMAND, {handle_go_command},        VEC},
     {"load",        2, COMMAND, {handle_load_command},      VEC},
     {"memtest",     4, COMMAND, {handle_memtest_command},   VEC},
     {"mkdir",       0, COMMAND, {handle_mkdir_command},     VEC},
+    {"mount",       0, COMMAND, {handle_mount_command},     VEC},
     {"probe",       3, COMMAND, {handle_probe_command},     VEC},
     {"pwd",         0, COMMAND, {handle_pwd_command},       VEC},
     {"rename",      3, COMMAND, {handle_rename_command},    VEC},
@@ -163,6 +165,7 @@ static void print_help(void) {
     printk("  chmod <octal mode> <file> ...\n");
     printk("  cls\n");
     printk("  e2test <mount>\n");
+    printk("  eject [cf0|cf1]\n");
     printk("  dir [ <path> ]\n");
     printk("  disassemble <address>\n");
     printk("  dump [<start_address> [<count>]]\n");
@@ -172,6 +175,7 @@ static void print_help(void) {
     printk("  longedit [<address>] [[=] <expr> [, <expr> ...]]\n");
     printk("  memtest [<start> <end> [<passes>]]\n");
     printk("  mkdir [-p] <directory> ...\n");
+    printk("  mount [cf0|cf1]\n");
     printk("  probe\n");
     printk("  rm <file> ...\n");
     printk("  rmdir <directory> ...\n");
@@ -452,6 +456,11 @@ void main(void) {
         }
 
         printk("\r%s# ", cwd);
+
+        // While waiting for a command, notice CF cards going in or out
+        while (kchar_available() == 0) {
+            cf_hotplug_poll();
+        }
 
         if (kgets(cmdline) != NULL) {
             printk("\r");
