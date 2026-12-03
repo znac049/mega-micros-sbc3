@@ -174,19 +174,28 @@ static int acrtc_put(uint16_t w) {
  * starts EmuTOS: idle with empty FIFOs, in 640x480 16-colour mode, with
  * its drawing set up. EmuTOS assumes all of that, and waits without limit
  * for the ACRTC, so anything else (a command half sent, say) hangs it.
- * The values are the ones in Steve's ROM (v2.05). Returns NO if there's
- * no card.
+ * The values are the ones in Steve's ROM (v2.05). Returns NO if the
+ * ACRTC stopped taking commands.
  */
 static bool_t reset_acrtc(void) {
     int ok = OK;
 
-    acrtc_reg(0x02, 0x8000);            // CCR: abort, which empties the FIFOs
-    if ((ACRTC_SR & ACRTC_IDLE) != ACRTC_IDLE) {
-        // Not the ACRTC we know. Don't leave it aborted, though: while
-        // CCR's ABT bit is set it ignores every command, so EmuTOS's
-        // and fVDI's drawing would never appear.
-        acrtc_reg(0x02, 0x0200);
-        return NO;
+    // CCR: abort, which empties the FIFOs. Give the status a moment to
+    // settle, but carry on whatever it says: the card is there (a missing
+    // one would have bus-errored on the write), and the set-up below also
+    // clears CCR's ABT bit, which must never be left set: while it is,
+    // the ACRTC ignores every command, so nothing would be drawn.
+    acrtc_reg(0x02, 0x8000);
+    uint16_t status = 0;
+    for (long i = 0; i < 10000; i++) {
+        status = ACRTC_SR & 0xff;
+        if ((status & ACRTC_IDLE) == ACRTC_IDLE) {
+            break;
+        }
+    }
+    if ((status & ACRTC_IDLE) != ACRTC_IDLE) {
+        printf("ACRTC3: status $%02x after an abort (expected $%02x set)\n",
+               status, ACRTC_IDLE);
     }
 
     acrtc_reg(0x04, 0x8028);            // OMR, stopped while it's set up
@@ -227,6 +236,7 @@ static bool_t reset_acrtc(void) {
 
     if (ok != OK) {
         printf("The video card isn't accepting commands\n");
+        return NO;
     }
     return YES;
 }
