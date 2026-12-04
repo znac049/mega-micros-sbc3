@@ -487,7 +487,12 @@ int bios_getchar(uint8_t port) {
     if (port > 1) {
         return NOT_OK;
     }
-    
+
+    // About to wait for a key: show the cursor on the screen
+    if ((port == 0) && (buffered_rx_available(channels[port]) == 0)) {
+        acrtc_term_idle();
+    }
+
     return buffered_rx_char(channels[port]);
 }
 
@@ -505,6 +510,11 @@ int bios_putchar(uint8_t port, int c) {
     }
     else {
         polled_tx_char(c, channels[port]);
+    }
+
+    // The console is on the screen too
+    if (port == 0) {
+        acrtc_term_putc(c);
     }
 
     return c;

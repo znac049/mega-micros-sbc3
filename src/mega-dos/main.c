@@ -459,6 +459,7 @@ void main(void) {
 
         // While waiting for a command, notice CF cards going in or out
         while (kchar_available() == 0) {
+            acrtc_term_idle();
             cf_hotplug_poll();
         }
 

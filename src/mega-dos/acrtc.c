@@ -140,6 +140,8 @@ static const h_timing_t h_timings[] = {
 
 static const h_timing_t *h_timing = &h_timings[0];
 
+bool_t acrtc_console;
+
 #define V_TOTAL         525
 #define V_SYNC          2
 #define V_BACK          32      // VDR $2002, as Steve's monitor
@@ -365,10 +367,22 @@ bool_t acrtc_init(void) {
     const char *msg = "640x480, 16 colours";
     bool_t ok = YES;
 
+    acrtc_term_stop();
     palette_init();
     crtc_init();
 
-    if (!draw_screen()) {
+    if (acrtc_console) {
+        // The console's text terminal: it clears the screen and starts
+        acrtc_term_start();
+        if (!acrtc_term_active() || !wait_status(ACRTC_SR_WFE | ACRTC_SR_CED)) {
+            msg = "the ACRTC stopped responding while drawing";
+            ok = NO;
+        }
+        else {
+            msg = "640x480, 16 colours, console 80x30";
+        }
+    }
+    else if (!draw_screen()) {
         msg = "the ACRTC stopped responding while drawing";
         ok = NO;
     }
@@ -378,6 +392,7 @@ bool_t acrtc_init(void) {
     }
 
     if (!ok) {
+        acrtc_term_stop();
         reg_write(AR_CCR, ACRTC_CCR_ABT | CCR_GBM_4BPP);   // clear it out
     }
 
@@ -448,6 +463,8 @@ static void measure(void) {
  * video init [dual|single]
  *                        set up the card again (with dual or single access
  *                        timing), and measure
+ * video console on|off   show the console on the screen, or not (the
+ *                        ACRTC MODE jumper sets which at startup)
  */
 void handle_video_command(int argc, char *argv[]) {
     if (!acrtc3_present) {
@@ -456,10 +473,23 @@ void handle_video_command(int argc, char *argv[]) {
         return;
     }
 
+    if ((argc == 3) && (strcmp(argv[1], "console") == 0)) {
+        int on = parse_truth(argv[2]);
+
+        if (on == NOT_OK) {
+            command_failed();
+            printk("Usage: video console on|off\n");
+            return;
+        }
+        acrtc_console = on;
+        acrtc_init();
+        return;
+    }
+
     if (argc >= 2) {
         if (strcmp(argv[1], "init") != 0 || argc > 3) {
             command_failed();
-            printk("Usage: video [init [dual|single]]\n");
+            printk("Usage: video [init [dual|single] | console on|off]\n");
             return;
         }
         if (argc == 3) {

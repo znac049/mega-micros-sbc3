@@ -39,7 +39,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 9;
+static int MAGIC_BUILD_NUMBER = 10;
 
 
 uint32_t ram_low_size;
@@ -352,8 +352,10 @@ void setup(void) {
      */
     pr_banner();
 
-    /* The video card, if there is one */
+    /* The video card, if there is one: the console too, unless jumpered off */
     if (acrtc3_present) {
+        printk("Configuring ACRTC-3\n");
+        acrtc_console = (jumpers & 0x20) ? NO : YES;
         acrtc_init();
     }
 

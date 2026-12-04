@@ -357,6 +357,18 @@ A **#!** line with anything else on it, such as `#!/bin/sh`, is refused, so a sc
 ```
 ```
 
+### video - the ACRTC-3 video card
+#### Synopsis
+```
+video
+video init [dual|single]
+video console on|off
+```
+#### Details
+With no arguments, measures the card's line and frame rates. **init** sets the card up again (and its console, if it's showing it). **console** shows the console on the screen, or stops: at startup, the card's ACRTC MODE jumper decides (open: the console is shown; shorted: graphics only, with a test picture).
+
+The console on the screen is 80 columns by 30 lines of 8 x 16 characters (MegaMono, from IBM Plex Mono), in the 16 CGA colours. It shows everything written to the console port as well; input still comes from the serial port. It understands the usual ANSI (VT100) escape sequences: cursor movement and positioning (`ESC [ A B C D E F G H d f`), erasing (`J`, `K`, `X`), inserting and deleting lines and characters (`L`, `M`, `@`, `P`), colours and attributes (`m`: bold, reverse, the 8 colours and their bright versions as foreground and background), saving and restoring the cursor (`s`, `u`, `ESC 7`, `ESC 8`), showing and hiding it (`ESC [ ?25h` / `l`), `ESC D`, `ESC E`, `ESC M` and `ESC c`. Others are ignored: the terminal on the serial port answers any questions, such as the cursor position report.
+
 ## FAT filesystems
 As well as ext2, the monitor can use FAT12, FAT16 and FAT32 filesystems (as made by Windows, `mkfs.fat` or a camera), so a Compact Flash card can be written on a PC and read on the board, or the other way round. Everything that works on ext2 works on FAT: reading, writing, creating and deleting files, `mkdir`, `rmdir`, `rm`, `chmod`, `dir`, `showmount`, scripts and running programs. The monitor tries ext2 first, then FAT, so nothing needs saying about which a card holds.
 

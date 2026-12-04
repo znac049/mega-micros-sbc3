@@ -34,6 +34,7 @@ SOFTWARE.
 #include "cf.h"
 #include "disk.h"
 #include "acrtc.h"
+#include "acrtc_term.h"
 #include "pit.h"
 #include "i2c.h"
 #include "sh1107.h"
