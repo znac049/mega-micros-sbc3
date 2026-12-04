@@ -77,6 +77,17 @@ global vector; `sial-68k` makes one more, `bcplinit`, which calls them
 all, and the run time calls BLIB's, DLIB's and then the program's
 before starting it.
 
+## TRIPOS objects
+
+`sial-68k from to tripos` makes a TRIPOS object file instead of a
+Mega-DOS module, for the TRIPOS port: `vasm -Fbin -m68030` turns the
+assembler straight into a file TRIPOS's `loadseg` reads. The layout is
+the one TRIPOS's own 1985 68000 code generator made (one `T.HUNK` per
+section, the section's size in word 0, its name after 12345, a global
+table at the end for `globin`, `T.END`), and the code is position
+independent, so nothing needs relocating. The comment at the top of
+`sial-68k.b` has the details. Without `tripos`, the output is as before.
+
 ## What's here
 
 | | |
