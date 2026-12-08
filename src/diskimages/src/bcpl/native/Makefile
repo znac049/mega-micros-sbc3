@@ -86,7 +86,7 @@ install-native: all
 		echo "  sial-68k, nbc -> $$disk/bin, libbcpl.a -> $$disk/lib"; \
 		$(MKDIR) $$tree/bin $$tree/lib && \
 		$(CP) $(OBJ_DIR)/sial-68k $$tree/bin/sial-68k && \
-		$(STRIP) $$tree/bin/sial-68k && \
+		$(STRIP) $(STRIP_FLAGS) $$tree/bin/sial-68k && \
 		$(CP) nbc $$tree/bin/nbc && \
 		$(STRIP) -g -o $$tree/lib/libbcpl.a $(LIBBCPL) || exit 1; \
 	done

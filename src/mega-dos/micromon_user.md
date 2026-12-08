@@ -282,12 +282,16 @@ Deletes each **_<directory>_**, which must be empty. The current directory, and 
 ### run - load and run a program from a file
 #### Synopsis
 ```
-run <file> [ <args> ... ]
+run [-a <address> | -a any] <file> [ <args> ... ]
 ```
 #### Details
 Loads **_<file>_**, which must be a 32-bit big-endian m68k ELF executable (as produced by the standard program build), and runs it. The program receives **_<file>_** as `argv[0]`, followed by any **_<args>_**.
 
-Each loadable segment must lie between $00040000, where programs are loaded, and the end of RAM, and must not overlap memory the monitor is using. The whole file is checked before anything is loaded, so a bad file leaves memory unchanged. The program's memory is then kept for it until another program is loaded, so nothing the program (or the monitor) allocates can land on it.
+Programs are linked to run at $00040000, and go there if they can: between there and the end of RAM, not overlapping memory the monitor is using. If that space isn't free, a program built with its relocations kept (the standard build does: `ld -q`, or `vlink -q` on the board) is loaded wherever there's room instead, and moved to run there. Then a line says where it went, and the offset to add to the addresses in its map file. A program built without them can only go at $00040000.
+
+**-a** chooses: **-a any** loads it wherever there's room, and **-a _<address>_** at that address (its lowest segment goes there; the address must be aligned as the program needs, usually to 16 bytes). Either way, the program has to be movable: one with 16- or 8-bit absolute addresses can't be, and is refused.
+
+The whole file is checked before anything is loaded, so a bad file leaves memory unchanged. The program's memory is then kept for it until another program is loaded, so nothing the program (or the monitor) allocates can land on it.
 
 The program runs on a stack of its own, 64KB unless it was linked with `-z stack-size=<bytes>` (the BIOS calls it makes use it too, needing up to about 5KB). If the program uses all, or nearly all, of it, a warning is printed when it ends.
 

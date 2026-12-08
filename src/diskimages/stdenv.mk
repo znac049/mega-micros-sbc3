@@ -41,6 +41,16 @@ ASFLAGS=-mcpu=$(CPU) -march=$(ARCH)
 VASMFLAGS=-Felf -m$(CPU) -quiet -Lnf $(DEFINES)
 COMMON_LDFLAGS=-L$(SYSLIBDIR) -Map=$(MAP) -z noexecstack --gc-sections --oformat=elf32-m68k $(EXTRA_LDFLAGS)
 LDFLAGS=$(COMMON_LDFLAGS) -T$(LDSCRIPT) 
+
+# Keep the relocations in the program (-q, --emit-relocs), so Mega-DOS can
+# load it somewhere other than where it was linked if it has to. Set
+# RELOCATABLE=no for a program that must only ever run at its link address.
+RELOCATABLE?=yes
+ifeq ($(RELOCATABLE),yes)
+LDFLAGS+=-q
+# Stripping keeps them, and the symbols they refer to
+STRIP_FLAGS=--strip-unneeded
+endif
 ROM_LDFLAGS=$(COMMON_LDFLAGS) -T$(ROM_LDSCRIPT) 
 
 GCC_68K_PFX=m68k-linux-gnu
@@ -160,7 +170,7 @@ endif
 		echo "  $(PROGRAM_BASENAME) -> $$disk/$(INSTALL_SUBDIR)"; \
 		$(MKDIR) $$dest && \
 		$(CP) $(ELF) $$dest/$(PROGRAM_BASENAME) && \
-		$(STRIP) $$dest/$(PROGRAM_BASENAME) || exit 1; \
+		$(STRIP) $(STRIP_FLAGS) $$dest/$(PROGRAM_BASENAME) || exit 1; \
 	done
 
 # Which disks this program goes on (used by "make list")

@@ -41,6 +41,25 @@ SOFTWARE.
 #define ET_EXEC         2
 #define EM_68K          4
 
+#define SHT_SYMTAB      2
+#define SHT_RELA        4
+#define SHF_ALLOC       0x2
+#define SHN_UNDEF       0
+#define SHN_ABS         0xfff1
+#define SHN_LORESERVE   0xff00
+
+// m68k relocation types
+#define R_68K_NONE      0
+#define R_68K_32        1
+#define R_68K_16        2
+#define R_68K_8         3
+#define R_68K_PC32      4
+#define R_68K_PC16      5
+#define R_68K_PC8       6
+
+#define ELF32_R_SYM(i)  ((i) >> 8)
+#define ELF32_R_TYPE(i) ((i) & 0xff)
+
 #define PT_LOAD         1
 #define PT_GNU_STACK    0x6474e551      // its p_memsz: the stack the program wants (ld -z stack-size=)
 
@@ -80,6 +99,43 @@ struct elf32_phdr {
 
 typedef struct elf32_phdr elf32_phdr_t;
 
+struct elf32_shdr {
+    uint32_t    sh_name;
+    uint32_t    sh_type;
+    uint32_t    sh_flags;
+    uint32_t    sh_addr;
+    uint32_t    sh_offset;
+    uint32_t    sh_size;
+    uint32_t    sh_link;
+    uint32_t    sh_info;
+    uint32_t    sh_addralign;
+    uint32_t    sh_entsize;
+};
+
+typedef struct elf32_shdr elf32_shdr_t;
+
+struct elf32_sym {
+    uint32_t    st_name;
+    uint32_t    st_value;
+    uint32_t    st_size;
+    uint8_t     st_info;
+    uint8_t     st_other;
+    uint16_t    st_shndx;
+};
+
+typedef struct elf32_sym elf32_sym_t;
+
+struct elf32_rela {
+    uint32_t    r_offset;
+    uint32_t    r_info;
+    int32_t     r_addend;
+};
+
+typedef struct elf32_rela elf32_rela_t;
+
 // The structs must match the on-disk layout exactly
 _Static_assert(sizeof(elf32_ehdr_t) == 52, "elf32_ehdr_t must be 52 bytes");
 _Static_assert(sizeof(elf32_phdr_t) == 32, "elf32_phdr_t must be 32 bytes");
+_Static_assert(sizeof(elf32_shdr_t) == 40, "elf32_shdr_t must be 40 bytes");
+_Static_assert(sizeof(elf32_sym_t) == 16, "elf32_sym_t must be 16 bytes");
+_Static_assert(sizeof(elf32_rela_t) == 12, "elf32_rela_t must be 12 bytes");

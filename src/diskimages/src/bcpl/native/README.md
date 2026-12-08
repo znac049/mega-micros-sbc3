@@ -28,7 +28,7 @@ compiles `hello.b` into the program `hello`, leaving `hello.sial`,
     bcpl2sial hello.b to hello.sial
     sial-68k hello.sial to hello.asm
     vasm -quiet -Felf -m68030 -o hello.o hello.asm
-    vlink -b elf32m68k -T/cf0/lib/program.ld -L/cf0/lib -o hello /cf0/lib/crt0.o hello.o -lbcpl -lmega -lgcc
+    vlink -b elf32m68k -q -T/cf0/lib/program.ld -L/cf0/lib -o hello /cf0/lib/crt0.o hello.o -lbcpl -lmega -lgcc
 
 Its paths assume the tools disk is `/cf0`, as `vcl`'s do.
 

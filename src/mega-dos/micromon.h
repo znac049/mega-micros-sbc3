@@ -126,6 +126,11 @@ void handle_eject_command(int argc, char *argv[]);
 void handle_mount_command(int argc, char *argv[]);
 
 
+// cli.c
+int ansi_getchar(void);
+char *ansi_gets(char *s);
+
+
 //block_devices/rom_block.c
 int create_rom_dev(block_device_t *dev);
 
@@ -198,6 +203,11 @@ void handle_longdump_command(int argc, char *argv[]);
 // elf.c
 int is_elf(int fd);
 int load_elf(int fd, uint32_t *entry);
+
+// Where load_elf_at() should put a program
+#define LOAD_DEFAULT    0xffffffffU     // its link address, or anywhere if that isn't free
+#define LOAD_ANYWHERE   0xfffffffeU     // wherever there's room (it must be relocatable)
+int load_elf_at(int fd, uint32_t *entry, uint32_t where);
 
 
 // endian.c

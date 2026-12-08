@@ -132,13 +132,9 @@ static int check_header(const elf32_ehdr_t *eh) {
 }
 
 /*
- * Check a loadable segment fits in the file and in user memory, and
- * doesn't land on anything the monitor is using.
+ * Check a loadable segment fits in the file
  */
 static int check_segment(int index, const elf32_phdr_t *ph, uint32_t file_size) {
-    uint32_t start = ph->p_vaddr;
-    uint32_t end = start + ph->p_memsz - 1;
-
     if (ph->p_filesz > ph->p_memsz) {
         printk("Segment %d: file size is bigger than memory size\n", index);
         return NOT_OK;
@@ -149,20 +145,32 @@ static int check_segment(int index, const elf32_phdr_t *ph, uint32_t file_size) 
         return NOT_OK;
     }
 
-    if ((end < start) || (start < LOAD_MIN) || (end > ram_end)) {
-        printk("Segment %d: $%08x-$%08x is outside user memory ($%08x-$%08x)\n",
-            index, start, end, LOAD_MIN, ram_end);
-        return NOT_OK;
-    }
-
-    if (heap_range_in_use(start, end)) {
-        printk("Segment %d: $%08x-$%08x overlaps memory the monitor is using\n", index, start, end);
+    if (ph->p_vaddr + ph->p_memsz - 1 < ph->p_vaddr) {
+        printk("Segment %d: wraps around the end of memory\n", index);
         return NOT_OK;
     }
 
     return OK;
 }
 
+/*
+ * Can the program go at [start, end]: in user memory, and nothing of the
+ * monitor's there?
+ */
+static int check_range(uint32_t start, uint32_t end) {
+    if ((start < LOAD_MIN) || (end > ram_end)) {
+        printk("$%08x-$%08x is outside user memory ($%08x-$%08x)\n",
+            start, end, LOAD_MIN, ram_end);
+        return NOT_OK;
+    }
+
+    if (heap_range_in_use(start, end)) {
+        printk("$%08x-$%08x overlaps memory the monitor is using\n", start, end);
+        return NOT_OK;
+    }
+
+    return OK;
+}
 
 /* 
  * Does a file look like it's a big-endian m68k ELF file
@@ -191,13 +199,282 @@ int is_elf(int fd) {
 }
 
 
+/* ------------------------------------------------------------------ */
+/* Relocation                                                          */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Programs are linked at _PROGRAM_BASE, but can be loaded somewhere else if
+ * the linker kept their relocations (ld -q / --emit-relocs, vlink -q): the
+ * .rela sections for the loaded sections list every place that holds an
+ * absolute address. Moving the program by delta means adding delta to each
+ * of those (R_68K_32), unless the address is of an absolute symbol, which
+ * doesn't move. PC-relative references within the program need nothing;
+ * a 32-bit one to an absolute symbol needs delta taking off. Anything else
+ * (16- and 8-bit absolute addresses, GOT and PLT references) can't be
+ * moved, and the program is refused.
+ */
+
+#define RELA_CHUNK      64          // relocations read at a time
+
+typedef struct {
+    int fd;
+    uint32_t file_size;
+    elf32_shdr_t *sh;               // the section headers
+    int num_sections;
+    uint16_t *sym_section;          // each symbol's section index
+    uint32_t num_syms;
+    int symtab;                     // its section, or -1 if not read yet
+    uint32_t num_relocs;
+    uint32_t align;                 // the most any loaded section needs
+} relocs_t;
+
+/* Free what read_relocs() allocated */
+static void free_relocs(relocs_t *r) {
+    if (r->sh != NULL) {
+        bios_free(r->sh, MONITOR_PID);
+        r->sh = NULL;
+    }
+    if (r->sym_section != NULL) {
+        bios_free(r->sym_section, MONITOR_PID);
+        r->sym_section = NULL;
+    }
+}
+
+/* Is section i a relocation section for one that's loaded? */
+static bool_t loaded_rela(const relocs_t *r, int i) {
+    const elf32_shdr_t *s = &r->sh[i];
+
+    return (s->sh_type == SHT_RELA) && (s->sh_info < (uint32_t)r->num_sections) &&
+           ((r->sh[s->sh_info].sh_flags & SHF_ALLOC) != 0);
+}
+
+/*
+ * Read the section headers, and see whether the program has relocations
+ * for its loaded sections. Returns YES if so (r is then ready for
+ * check_relocs() and apply_relocs(); free_relocs() it after).
+ */
+static bool_t read_relocs(int fd, const elf32_ehdr_t *eh, uint32_t file_size, relocs_t *r) {
+    uint32_t sh_bytes;
+
+    memset(r, 0, sizeof(*r));
+    r->fd = fd;
+    r->file_size = file_size;
+    r->symtab = -1;
+
+    if ((eh->e_shoff == 0) || (eh->e_shnum == 0) || (eh->e_shentsize != sizeof(elf32_shdr_t))) {
+        return NO;
+    }
+
+    sh_bytes = eh->e_shnum * sizeof(elf32_shdr_t);
+    if ((eh->e_shoff > file_size) || (sh_bytes > file_size - eh->e_shoff)) {
+        return NO;
+    }
+
+    r->sh = bios_malloc(sh_bytes, MONITOR_PID);
+    if ((r->sh == NULL) || (read_at(fd, eh->e_shoff, r->sh, sh_bytes) == NOT_OK)) {
+        free_relocs(r);
+        return NO;
+    }
+    r->num_sections = eh->e_shnum;
+
+    r->align = 4;
+    for (int i=0; i<r->num_sections; i++) {
+        if (loaded_rela(r, i)) {
+            r->num_relocs += r->sh[i].sh_size / sizeof(elf32_rela_t);
+        }
+        if ((r->sh[i].sh_flags & SHF_ALLOC) && (r->sh[i].sh_addralign > r->align) &&
+            (r->sh[i].sh_addralign <= 0x10000)) {
+            r->align = r->sh[i].sh_addralign;
+        }
+    }
+
+    if (r->num_relocs == 0) {
+        free_relocs(r);
+        return NO;
+    }
+
+    return YES;
+}
+
+/* Read the section index of each symbol in a symbol table */
+static int read_symbols(relocs_t *r, int symtab) {
+    const elf32_shdr_t *s;
+    elf32_sym_t syms[RELA_CHUNK];
+
+    if (r->symtab == symtab) {
+        return OK;
+    }
+
+    if ((symtab < 0) || (symtab >= r->num_sections) || (r->sh[symtab].sh_type != SHT_SYMTAB)) {
+        printk("Relocations without a symbol table\n");
+        return NOT_OK;
+    }
+
+    s = &r->sh[symtab];
+    if ((s->sh_offset > r->file_size) || (s->sh_size > r->file_size - s->sh_offset) ||
+        (s->sh_entsize != sizeof(elf32_sym_t))) {
+        printk("Bad symbol table\n");
+        return NOT_OK;
+    }
+
+    if (r->sym_section != NULL) {
+        bios_free(r->sym_section, MONITOR_PID);
+    }
+    r->num_syms = s->sh_size / sizeof(elf32_sym_t);
+    r->sym_section = bios_malloc((r->num_syms + 1) * sizeof(uint16_t), MONITOR_PID);
+    if (r->sym_section == NULL) {
+        printk("No memory for the symbol table\n");
+        return NOT_OK;
+    }
+
+    for (uint32_t done = 0; done < r->num_syms; ) {
+        uint32_t n = r->num_syms - done;
+
+        if (n > RELA_CHUNK) {
+            n = RELA_CHUNK;
+        }
+        if (read_at(r->fd, s->sh_offset + done * sizeof(elf32_sym_t), syms,
+                    n * sizeof(elf32_sym_t)) == NOT_OK) {
+            return NOT_OK;
+        }
+        for (uint32_t i = 0; i < n; i++) {
+            r->sym_section[done + i] = syms[i].st_shndx;
+        }
+        done += n;
+    }
+
+    r->symtab = symtab;
+    return OK;
+}
+
+/*
+ * Go through the relocations: with apply = NO, check every one can be
+ * done (nothing is written); with apply = YES, move the program, already
+ * loaded at [low + delta, high + delta], by delta.
+ */
+static int do_relocs(relocs_t *r, uint32_t low, uint32_t high, uint32_t delta, bool_t apply) {
+    elf32_rela_t rel[RELA_CHUNK];
+
+    for (int i=0; i<r->num_sections; i++) {
+        const elf32_shdr_t *s = &r->sh[i];
+        uint32_t count;
+
+        if (!loaded_rela(r, i)) {
+            continue;
+        }
+
+        if ((s->sh_offset > r->file_size) || (s->sh_size > r->file_size - s->sh_offset) ||
+            (s->sh_entsize != sizeof(elf32_rela_t))) {
+            printk("Bad relocation section %d\n", i);
+            return NOT_OK;
+        }
+
+        if (read_symbols(r, s->sh_link) == NOT_OK) {
+            return NOT_OK;
+        }
+
+        count = s->sh_size / sizeof(elf32_rela_t);
+        for (uint32_t done = 0; done < count; ) {
+            uint32_t n = count - done;
+
+            if (n > RELA_CHUNK) {
+                n = RELA_CHUNK;
+            }
+            if (read_at(r->fd, s->sh_offset + done * sizeof(elf32_rela_t), rel,
+                        n * sizeof(elf32_rela_t)) == NOT_OK) {
+                printk("Couldn't read the relocations\n");
+                return NOT_OK;
+            }
+
+            for (uint32_t j = 0; j < n; j++) {
+                uint32_t type = ELF32_R_TYPE(rel[j].r_info);
+                uint32_t sym = ELF32_R_SYM(rel[j].r_info);
+                uint32_t where = rel[j].r_offset;
+                uint16_t shndx;
+                bool_t moves;           // does the symbol move with the program?
+
+                if (type == R_68K_NONE) {
+                    continue;
+                }
+
+                if (sym >= r->num_syms) {
+                    printk("Relocation at $%08x: bad symbol\n", where);
+                    return NOT_OK;
+                }
+                shndx = r->sym_section[sym];
+                moves = (shndx != SHN_UNDEF) && (shndx < SHN_LORESERVE);
+
+                if ((where < low) || (where > high) || (high - where < 3)) {
+                    printk("Relocation at $%08x is outside the program\n", where);
+                    return NOT_OK;
+                }
+
+                switch (type) {
+                    case R_68K_32:
+                    case R_68K_PC32:
+                        if (moves == (type == R_68K_32)) {
+                            // Absolute address of something that moves: add delta.
+                            // PC-relative to something that doesn't: take it off.
+                            if (apply) {
+                                uint8_t *p = (uint8_t *)(where + delta);
+                                uint32_t v = ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
+                                             ((uint32_t)p[2] << 8) | p[3];
+
+                                v = (type == R_68K_32) ? v + delta : v - delta;
+                                p[0] = v >> 24;
+                                p[1] = v >> 16;
+                                p[2] = v >> 8;
+                                p[3] = v;
+                            }
+                        }
+                        break;
+
+                    case R_68K_16:
+                    case R_68K_8:
+                        if (moves) {
+                            printk("Relocation at $%08x: a %d-bit absolute address can't be moved\n",
+                                where, (type == R_68K_16) ? 16 : 8);
+                            return NOT_OK;
+                        }
+                        break;
+
+                    case R_68K_PC16:
+                    case R_68K_PC8:
+                        if (!moves) {
+                            printk("Relocation at $%08x: a %d-bit PC-relative address can't be moved\n",
+                                where, (type == R_68K_PC16) ? 16 : 8);
+                            return NOT_OK;
+                        }
+                        break;
+
+                    default:
+                        printk("Relocation at $%08x: type %u isn't supported\n", where, type);
+                        return NOT_OK;
+                }
+            }
+            done += n;
+        }
+    }
+
+    return OK;
+}
+
+/* ------------------------------------------------------------------ */
+/* Loading                                                             */
+/* ------------------------------------------------------------------ */
+
 /*
  * Load a big-endian m68k ELF executable from an open file.
+ *
+ * where is LOAD_DEFAULT (the address it was linked at, or anywhere there's
+ * room if that isn't free and it can be moved), LOAD_ANYWHERE, or an
+ * address for the program's lowest segment.
  *
  * Everything is checked before anything is written to memory, so a bad
  * file leaves memory untouched. On success, *entry is the start address.
  */
-int load_elf(int fd, uint32_t *entry) {
+int load_elf_at(int fd, uint32_t *entry, uint32_t where) {
     elf32_ehdr_t eh;
     elf32_phdr_t ph[MAX_PHDRS];
     off_t file_size;
@@ -206,6 +483,12 @@ int load_elf(int fd, uint32_t *entry) {
     bool_t entry_ok = NO;
     uint32_t low = 0xffffffffU;
     uint32_t high = 0;
+    uint32_t align = 4;
+    uint32_t delta = 0;
+    bool_t movable;
+    bool_t claimed = NO;
+    relocs_t relocs = { 0 };
+    int res = NOT_OK;
 
     file_size = lseek(fd, 0, SEEK_END);
     if (file_size == NOT_OK) {
@@ -264,6 +547,7 @@ int load_elf(int fd, uint32_t *entry) {
         if (ph[i].p_vaddr + ph[i].p_memsz - 1 > high) {
             high = ph[i].p_vaddr + ph[i].p_memsz - 1;
         }
+
     }
 
     if (entry_ok == NO) {
@@ -272,20 +556,87 @@ int load_elf(int fd, uint32_t *entry) {
         return NOT_OK;
     }
 
-    /*
-     * Keep the heap off the program's memory until the next program is
-     * loaded: the program's own mallocs mustn't land on it, and 'go' can
-     * run it again after it exits
-     */
-    if (heap_claim_range(low, high, LOADED_PROGRAM_OWNER) == NOT_OK) {
-        printk("$%08x-$%08x isn't free for the program\n", low, high);
-        errno = ENOMEM;
-        return NOT_OK;
+    movable = read_relocs(fd, &eh, file_size, &relocs);
+    if (movable) {
+        // Moving it must keep each of its sections as aligned as it needs
+        align = relocs.align;
+    }
+
+    // Where does it go?
+    if (where == LOAD_DEFAULT) {
+        // Where it was linked, if that's free
+        if ((low >= LOAD_MIN) && (high <= ram_end) && !heap_range_in_use(low, high) &&
+            (heap_claim_range(low, high, LOADED_PROGRAM_OWNER) == OK)) {
+            claimed = YES;
+        }
+        else if (movable) {
+            where = LOAD_ANYWHERE;
+        }
+        else if (check_range(low, high) == NOT_OK) {
+            errno = ENOMEM;
+            goto done;
+        }
+        else {
+            printk("$%08x-$%08x isn't free for the program\n", low, high);
+            errno = ENOMEM;
+            goto done;
+        }
+    }
+
+    if (!claimed) {
+        uint32_t new_low;
+
+        if ((where != LOAD_ANYWHERE) && (where != low) && !movable) {
+            printk("This program can only be loaded at $%08x (link it with -q to move it)\n", low);
+            errno = ENOEXEC;
+            goto done;
+        }
+
+        if (where == LOAD_ANYWHERE) {
+            // A block from the heap, with room to align it
+            uint8_t *mem = bios_malloc(high - low + 1 + align, LOADED_PROGRAM_OWNER);
+
+            if (mem == NULL) {
+                printk("No room for the program (%u bytes)\n", high - low + 1);
+                errno = ENOMEM;
+                goto done;
+            }
+            new_low = ((uint32_t)mem + align - 1) & ~(align - 1);
+        }
+        else {
+            new_low = where;
+
+            if (new_low & (align - 1)) {
+                printk("$%08x isn't aligned to %u bytes, as the program needs\n", new_low, align);
+                errno = EINVAL;
+                goto done;
+            }
+            if (new_low + (high - low) < new_low) {
+                errno = EINVAL;
+                goto done;
+            }
+            if ((check_range(new_low, new_low + (high - low)) == NOT_OK) ||
+                (heap_claim_range(new_low, new_low + (high - low), LOADED_PROGRAM_OWNER) == NOT_OK)) {
+                printk("$%08x-$%08x isn't free for the program\n", new_low, new_low + (high - low));
+                errno = ENOMEM;
+                goto done;
+            }
+        }
+
+        delta = new_low - low;
+
+        // Check every relocation can be done before loading anything
+        if ((delta != 0) && (do_relocs(&relocs, low, high, delta, NO) == NOT_OK)) {
+            printk("This program can only be loaded at $%08x\n", low);
+            clean_heap(LOADED_PROGRAM_OWNER);
+            errno = ENOEXEC;
+            goto done;
+        }
     }
 
     // Pass 2: load each segment and zero the rest of it (bss)
     for (int i=0; i<eh.e_phnum; i++) {
-        uint8_t *dest = (uint8_t *)ph[i].p_vaddr;
+        uint8_t *dest = (uint8_t *)(ph[i].p_vaddr + delta);
 
         if ((ph[i].p_type != PT_LOAD) || (ph[i].p_memsz == 0)) {
             continue;
@@ -294,21 +645,23 @@ int load_elf(int fd, uint32_t *entry) {
         if (ph[i].p_filesz > 0) {
             if (read_at(fd, ph[i].p_offset, dest, ph[i].p_filesz) == NOT_OK) {
                 printk("Segment %d: read failed\n", i);
-                return NOT_OK;
+                goto done;
             }
         }
 
         memset(dest + ph[i].p_filesz, 0, ph[i].p_memsz - ph[i].p_filesz);
 
-        // printk("  $%08x-$%08x  %c%c%c  %d bytes\n",
-        //     ph[i].p_vaddr, ph[i].p_vaddr + ph[i].p_memsz - 1,
-        //     (ph[i].p_flags & PF_R)?'r':'-',
-        //     (ph[i].p_flags & PF_W)?'w':'-',
-        //     (ph[i].p_flags & PF_X)?'x':'-',
-        //     ph[i].p_memsz);
-
         total += ph[i].p_memsz;
         num_loaded++;
+    }
+
+    // Pass 3: move it, if it isn't where it was linked
+    if (delta != 0) {
+        if (do_relocs(&relocs, low, high, delta, YES) == NOT_OK) {
+            goto done;
+        }
+        printk("Loaded at $%08x (linked at $%08x: add $%08x to its map's addresses)\n",
+            low + delta, low, delta);
     }
 
     /*
@@ -318,10 +671,17 @@ int load_elf(int fd, uint32_t *entry) {
      */
     flush_icache();
 
-    // printk("Loaded %d segment%s, %d bytes. Entry point $%08x\n",
-    //     num_loaded, (num_loaded == 1)?"":"s", total, eh.e_entry);
+    *entry = eh.e_entry + delta;
+    res = OK;
 
-    *entry = eh.e_entry;
+done:
+    free_relocs(&relocs);
+    (void)total;
+    (void)num_loaded;
 
-    return OK;
+    return res;
+}
+
+int load_elf(int fd, uint32_t *entry) {
+    return load_elf_at(fd, entry, LOAD_DEFAULT);
 }

@@ -180,7 +180,7 @@ static void print_help(void) {
     printk("  rm <file> ...\n");
     printk("  rmdir <directory> ...\n");
     printk("  rtc (erase) | (time [hh:mm[:ss]]) | (date [yyyy:mm:dd])\n");
-    printk("  run <file> [<args> ...]\n");
+    printk("  run [-a <address>|-a any] <file> [<args> ...]\n");
     printk("  ser1|2 baud <baudrate>\n");
     printk("  wordedit [<address>] [[=] <expr> [, <expr> ...]]\n");
     printk("  quit\n\n");

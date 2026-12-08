@@ -2,4 +2,4 @@
 bcpl2sial ${1}.b to ${1}.sial
 sial-68k ${1}.sial to ${1}.asm
 vasm -quiet -Felf -m68030 -o ${1}.o ${1}.asm
-vlink -b elf32m68k -T/cf0/lib/program.ld -L/cf0/lib -o ${1} /cf0/lib/crt0.o ${1}.o -lbcpl -lmega -lgcc
+vlink -b elf32m68k -q -T/cf0/lib/program.ld -L/cf0/lib -o ${1} /cf0/lib/crt0.o ${1}.o -lbcpl -lmega -lgcc
