@@ -202,7 +202,7 @@ static command_t *find_command(char *cmd) {
  * Find a program on disk and open it. The path it was found at is left in
  * name (PATH_MAX bytes), so the program can be told where it is.
  */
-static int find_command_on_disk(char *cmdline, char *name) {
+int find_command_on_disk(char *cmdline, char *name) {
     char *argv[MAX_ARGS];
     int argc = split_str(cmdline, ' ', argv, MAX_ARGS);
     char pwd[PATH_MAX];

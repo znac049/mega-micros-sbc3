@@ -473,6 +473,7 @@ Most calls return 0 (`OK`) when they work and -1 (`NOT_OK`) when they fail. Call
 | 27 | BIOS_CHMOD | path, mode | OK |
 | 28 | BIOS_MKDIR | path, mode | OK |
 | 29 | BIOS_RENAME | from, to | OK |
+| 30 | BIOS_EXEC | path, argv, status | OK |
 
 #### 0: BIOS_PUTCHAR - send a character
 `int putchar(int port, int c)`
@@ -663,6 +664,15 @@ Makes the directory **path**, with permissions **mode**. The directory it goes i
 `int rename(const char *from, const char *to)`
 
 Renames **from** to **to**, which must be on the same filesystem (EXDEV otherwise: copy it, then delete the original, as the **rename** command does). Whatever is at **to** is replaced if it's the same kind of thing (an empty directory, for a directory): otherwise EISDIR, ENOTDIR or ENOTEMPTY. Moving a directory inside itself gives EINVAL, and the top directory of a mount EBUSY.
+
+#### 30: BIOS_EXEC - run another program, and come back
+`int spawnv(const char *path, char *const argv[])`, `int spawnl(const char *path, const char *arg0, ..., NULL)` (`<unistd.h>`), `int system(const char *command)` (`<stdlib.h>`)
+
+Loads a program and runs it; when it ends, the program that asked carries on, and gets its exit status. **path** is the program's file, or, with no `/` in it, a name looked for as the prompt does: in the current directory, then `/bin` on each mount. **argv** is its arguments, ending with NULL (NULL on its own gives it just its path). The call itself takes a third parameter, where the status goes, and returns OK; `spawnv()` returns the status, or -1 if the program couldn't be run, with errno set: ENOENT (not found), ENOEXEC (not a program, or one that can't be moved), ENOMEM (no room), EAGAIN (nested too deeply: 8 programs below the one run from the prompt). errno is 0 when a program has run.
+
+The program that asked is still in memory, usually where programs are linked, so the new one goes wherever there's room: it must be relocatable (see **run**). It gets its own stack, its memory (and anything it mallocs) is freed when it ends, and any files it leaves open are closed; the caller's are left as they were. A break stops it, and the program that ran it too, and so on up to the prompt.
+
+`system()` splits its command into words at spaces (a word in double quotes can hold them) and runs the first as a program: the monitor's built-in commands and scripts can't be run this way.
 
 ## Installing the monitor
 

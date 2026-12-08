@@ -97,7 +97,7 @@ void program_break(void) {
 
     printk("\n*** Break\n");
 
-    clean_heap(PROGRAM_PID);
+    clean_heap(current_program_pid);
     program_exit_code = EXIT_BREAK;
     longjmp(go_env, 1);
 }

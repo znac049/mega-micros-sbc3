@@ -73,6 +73,10 @@ ssize_t write(int fd, void *buf, size_t count);
 int syscall(int number, int p1, int p2, int p3);
 int unlink(const char *pathname);
 
+// Mega-DOS: run another program, and carry on when it ends (spawn.c)
+int spawnv(const char *path, char *const argv[]);
+int spawnl(const char *path, const char *arg0, ...);
+
 #ifdef __cplusplus
 }
 #endif

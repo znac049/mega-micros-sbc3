@@ -48,6 +48,7 @@ long labs(long j);
 long long llabs(long long j);
 void abort(void);
 int atexit(void (*function)(void));
+int system(const char *command);
 void _run_exit_handlers(void);
 char *itoa(unsigned int value, char *string, int base);
 void _init_heap(void);

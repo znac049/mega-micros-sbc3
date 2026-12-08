@@ -469,12 +469,14 @@ static int do_relocs(relocs_t *r, uint32_t low, uint32_t high, uint32_t delta, b
  *
  * where is LOAD_DEFAULT (the address it was linked at, or anywhere there's
  * room if that isn't free and it can be moved), LOAD_ANYWHERE, or an
- * address for the program's lowest segment.
+ * address for the program's lowest segment. Its memory is owned by owner
+ * (LOADED_PROGRAM_OWNER for one run from the prompt); whatever owner had
+ * before is freed first.
  *
  * Everything is checked before anything is written to memory, so a bad
  * file leaves memory untouched. On success, *entry is the start address.
  */
-int load_elf_at(int fd, uint32_t *entry, uint32_t where) {
+int load_elf_at(int fd, uint32_t *entry, uint32_t where, pid_t owner) {
     elf32_ehdr_t eh;
     elf32_phdr_t ph[MAX_PHDRS];
     off_t file_size;
@@ -517,7 +519,7 @@ int load_elf_at(int fd, uint32_t *entry, uint32_t where) {
      * The program that was loaded before is about to be replaced: give
      * its memory back, so the new one can go there
      */
-    clean_heap(LOADED_PROGRAM_OWNER);
+    clean_heap(owner);
     program_stack_size = 0;
 
     // Pass 1: check everything before touching memory
@@ -566,7 +568,7 @@ int load_elf_at(int fd, uint32_t *entry, uint32_t where) {
     if (where == LOAD_DEFAULT) {
         // Where it was linked, if that's free
         if ((low >= LOAD_MIN) && (high <= ram_end) && !heap_range_in_use(low, high) &&
-            (heap_claim_range(low, high, LOADED_PROGRAM_OWNER) == OK)) {
+            (heap_claim_range(low, high, owner) == OK)) {
             claimed = YES;
         }
         else if (movable) {
@@ -594,7 +596,7 @@ int load_elf_at(int fd, uint32_t *entry, uint32_t where) {
 
         if (where == LOAD_ANYWHERE) {
             // A block from the heap, with room to align it
-            uint8_t *mem = bios_malloc(high - low + 1 + align, LOADED_PROGRAM_OWNER);
+            uint8_t *mem = bios_malloc(high - low + 1 + align, owner);
 
             if (mem == NULL) {
                 printk("No room for the program (%u bytes)\n", high - low + 1);
@@ -616,7 +618,7 @@ int load_elf_at(int fd, uint32_t *entry, uint32_t where) {
                 goto done;
             }
             if ((check_range(new_low, new_low + (high - low)) == NOT_OK) ||
-                (heap_claim_range(new_low, new_low + (high - low), LOADED_PROGRAM_OWNER) == NOT_OK)) {
+                (heap_claim_range(new_low, new_low + (high - low), owner) == NOT_OK)) {
                 printk("$%08x-$%08x isn't free for the program\n", new_low, new_low + (high - low));
                 errno = ENOMEM;
                 goto done;
@@ -628,7 +630,7 @@ int load_elf_at(int fd, uint32_t *entry, uint32_t where) {
         // Check every relocation can be done before loading anything
         if ((delta != 0) && (do_relocs(&relocs, low, high, delta, NO) == NOT_OK)) {
             printk("This program can only be loaded at $%08x\n", low);
-            clean_heap(LOADED_PROGRAM_OWNER);
+            clean_heap(owner);
             errno = ENOEXEC;
             goto done;
         }
@@ -660,8 +662,10 @@ int load_elf_at(int fd, uint32_t *entry, uint32_t where) {
         if (do_relocs(&relocs, low, high, delta, YES) == NOT_OK) {
             goto done;
         }
-        printk("Loaded at $%08x (linked at $%08x: add $%08x to its map's addresses)\n",
-            low + delta, low, delta);
+        if (owner == LOADED_PROGRAM_OWNER) {
+            printk("Loaded at $%08x (linked at $%08x: add $%08x to its map's addresses)\n",
+                low + delta, low, delta);
+        }
     }
 
     /*
@@ -683,5 +687,5 @@ done:
 }
 
 int load_elf(int fd, uint32_t *entry) {
-    return load_elf_at(fd, entry, LOAD_DEFAULT);
+    return load_elf_at(fd, entry, LOAD_DEFAULT, LOADED_PROGRAM_OWNER);
 }

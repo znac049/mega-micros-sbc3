@@ -207,7 +207,7 @@ int load_elf(int fd, uint32_t *entry);
 // Where load_elf_at() should put a program
 #define LOAD_DEFAULT    0xffffffffU     // its link address, or anywhere if that isn't free
 #define LOAD_ANYWHERE   0xfffffffeU     // wherever there's room (it must be relocatable)
-int load_elf_at(int fd, uint32_t *entry, uint32_t where);
+int load_elf_at(int fd, uint32_t *entry, uint32_t where, pid_t owner);
 
 
 // endian.c
@@ -278,8 +278,21 @@ int break_abort_now(uint32_t return_pc);
 int break_abort_after_trap(void);
 
 #define MONITOR_PID             1
-#define PROGRAM_PID             2
+#define PROGRAM_PID             2       // what every program says it is (getpid())
 #define LOADED_PROGRAM_OWNER    3
+
+/*
+ * A program run by another (bios_exec()) at depth d (1 for one run by the
+ * program run from the prompt) has its own heap owner and image owner, so
+ * what it leaves behind can be freed without touching its caller's.
+ */
+#define MAX_EXEC_DEPTH          8
+#define EXEC_PID(d)             (0x10 + (d))
+#define EXEC_IMAGE_OWNER(d)     (0x20 + (d))
+extern pid_t current_program_pid;
+pid_t program_pid(pid_t pid);
+int bios_exec(const char *path, char *const argv[], int *status);
+int find_command_on_disk(char *cmdline, char *name);
 extern jmp_buf go_env;
 extern int program_exit_code;
 void handle_go_command(int argc, char *argv[]);

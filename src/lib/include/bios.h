@@ -53,8 +53,9 @@ SOFTWARE.
 #define BIOS_CHMOD          27     // set a file's permissions
 #define BIOS_MKDIR          28     // make a directory
 #define BIOS_RENAME         29     // rename or move a file or directory
+#define BIOS_EXEC           30     // run another program, and come back
 
-#define NUM_BIOS_CALLS	    30
+#define NUM_BIOS_CALLS	    31
 
 
 

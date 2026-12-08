@@ -80,7 +80,7 @@ void handle_run_command(int argc, char *argv[]) {
         return;
     }
 
-    res = load_elf_at(fd, &entry, where);
+    res = load_elf_at(fd, &entry, where, LOADED_PROGRAM_OWNER);
     close(fd);
 
     if (res == NOT_OK) {

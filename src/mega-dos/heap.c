@@ -359,6 +359,8 @@ static inline int free_item(list_item_t *item) {
 void bios_free(void *mem, pid_t pid) {
     list_item_t *item = (list_item_t *)(CP(mem) - sizeof(list_item_t));
 
+    pid = program_pid(pid);
+
     // printk("bios_free(%08x, %d):\n", mem, pid);
 
     if (is_valid_item(item) == NO) {
@@ -375,6 +377,8 @@ void bios_free(void *mem, pid_t pid) {
 }
 
 void *bios_malloc(size_t nbytes, pid_t pid) {
+    pid = program_pid(pid);
+
     // printk("\n\n\n\nmalloc(%d, %d):\n", nbytes, pid);
 
     /* While debugging */
@@ -459,6 +463,8 @@ void *bios_malloc(size_t nbytes, pid_t pid) {
  * it was and NULL is returned.
  */
 void *bios_realloc(void *mem, size_t nbytes, pid_t pid) {
+    pid = program_pid(pid);
+
     list_item_t *item;
     void *new_mem;
 

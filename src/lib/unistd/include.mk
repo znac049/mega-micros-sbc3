@@ -11,6 +11,7 @@ LIBOBJECTS=access.o \
 			read.o \
 			rmdir.o \
 			sleep.o \
+			spawn.o \
 			syscall.o \
 			unlink.o \
 			write.o

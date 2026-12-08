@@ -20,6 +20,7 @@ LIBOBJECTS=abort.o \
 			realpath.o \
 			snprintf.o \
 			srand.o \
+			system.o \
 			strtod.o \
 			strtol.o \
 			strtoll.o \

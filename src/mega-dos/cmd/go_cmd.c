@@ -29,6 +29,11 @@ SOFTWARE.
 #include <extras.h>
 #include <machine.h>
 #include <setjmp.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <limits.h>
+#include <stdio.h>
 
 #include "micromon.h"
 #include "expr.h"
@@ -41,6 +46,20 @@ jmp_buf go_env;
 
 // The status the program passed to exit() (see bios_exit())
 int program_exit_code;
+
+// The heap owner of the program running now (see bios_exec())
+pid_t current_program_pid = PROGRAM_PID;
+
+// How many programs deep we are: 0 for the one run from the prompt
+static int exec_depth;
+
+/*
+ * Programs all say they're PROGRAM_PID (getpid()): which one is that
+ * really, now?
+ */
+pid_t program_pid(pid_t pid) {
+    return (pid == PROGRAM_PID) ? current_program_pid : pid;
+}
 
 /*
  * Each program gets a stack of its own from the heap, rather than running
@@ -59,7 +78,7 @@ int program_exit_code;
 #define STACK_GUARD_LONGS   256
 #define STACK_GUARD_FILL    0x5354414bU             // "STAK"
 
-static int do_the_business(int argc, char *argv[]) {
+static int do_the_business(uint32_t entry, int argc, char *argv[]) {
     uint32_t stack_size = (program_stack_size != 0)?program_stack_size:DEFAULT_STACK_SIZE;
     uint32_t *volatile stack;
     volatile int return_code;
@@ -87,7 +106,7 @@ static int do_the_business(int argc, char *argv[]) {
         // printk("Launching code at 0x%08x\n", go_address);
         program_traps = 0;
         program_running = YES;
-        return_code = call_on_stack(go_address, argc, argv, (uint8_t *)stack + stack_size);
+        return_code = call_on_stack(entry, argc, argv, (uint8_t *)stack + stack_size);
         program_running = NO;
         if (return_code) {
             printk("\n---\nSHOULDN'T HAPPEN: User code exited with %d\n", return_code);
@@ -125,7 +144,7 @@ static int do_the_business(int argc, char *argv[]) {
 int go_run(int argc, char *argv[]) {
     // What the monitor has open itself, such as a script running this
     uint32_t monitor_files = vfs_open_files();
-    int res = do_the_business(argc, argv);
+    int res = do_the_business(go_address, argc, argv);
 
     // Close anything the program left open, so its writes are flushed
     vfs_close_all_except(monitor_files);
@@ -134,6 +153,111 @@ int go_run(int argc, char *argv[]) {
     command_status = res;
 
     return res;
+}
+
+/*
+ * BIOS_EXEC: load a program and run it, from inside the running one, which
+ * carries on when it ends. path is a file, or (with no '/' in it) a name
+ * looked for as the prompt does: in the current directory, then /bin on
+ * each mount. argv is its arguments, ending in NULL (NULL gives it just
+ * its path). *status is set to its exit status. Returns OK, or NOT_OK
+ * (errno set) if it couldn't be run.
+ *
+ * The program goes wherever there's room (the caller is probably where it
+ * was linked), so it has to be relocatable. It has its own heap owner and
+ * image owner, freed when it ends, and any files it leaves open are
+ * closed; the caller's are left alone. A break stops it, and then the
+ * caller too, as the BIOS call returns.
+ */
+int bios_exec(const char *path, char *const argv[], int *status) {
+    char name[PATH_MAX];
+    char found[PATH_MAX];
+    char *default_argv[2];
+    jmp_buf saved_env;
+    bool_t saved_running = program_running;
+    uint32_t saved_traps = program_traps;
+    uint32_t saved_stack_size = program_stack_size;
+    int saved_exit_code = program_exit_code;
+    pid_t saved_pid = current_program_pid;
+    uint32_t files;
+    uint32_t entry;
+    int depth = exec_depth + 1;
+    int argc = 0;
+    int fd, res, code;
+
+    if ((path == NULL) || (status == NULL) || (path[0] == EOS)) {
+        errno = EINVAL;
+        return NOT_OK;
+    }
+
+    if (depth > MAX_EXEC_DEPTH) {
+        errno = EAGAIN;
+        return NOT_OK;
+    }
+
+    if (strchr(path, '/') != NULL) {
+        snprintf(found, sizeof(found), "%s", path);
+        fd = open(found, O_RDONLY);
+    }
+    else {
+        snprintf(name, sizeof(name), "%s", path);
+        fd = find_command_on_disk(name, found);
+    }
+    if (fd < 0) {
+        errno = ENOENT;
+        return NOT_OK;
+    }
+
+    if (find_exe_format(fd) != EX_ELF) {
+        close(fd);
+        errno = ENOEXEC;
+        return NOT_OK;
+    }
+
+    res = load_elf_at(fd, &entry, LOAD_DEFAULT, EXEC_IMAGE_OWNER(depth));
+    close(fd);
+    if (res == NOT_OK) {
+        int err = errno;
+
+        clean_heap(EXEC_IMAGE_OWNER(depth));
+        program_stack_size = saved_stack_size;
+        errno = (err != 0) ? err : ENOEXEC;
+        return NOT_OK;
+    }
+
+    if ((argv == NULL) || (argv[0] == NULL)) {
+        default_argv[0] = found;
+        default_argv[1] = NULL;
+        argv = default_argv;
+    }
+    while (argv[argc] != NULL) {
+        argc++;
+    }
+
+    // Run it, as 'go' does, but coming back here
+    files = vfs_open_files();
+    memcpy(saved_env, go_env, sizeof(jmp_buf));
+    exec_depth = depth;
+    current_program_pid = EXEC_PID(depth);
+
+    code = do_the_business(entry, argc, (char **)argv);
+
+    // Tidy up after it, and carry on with the caller
+    vfs_close_all_except(files);
+    clean_heap(EXEC_PID(depth));
+    clean_heap(EXEC_IMAGE_OWNER(depth));
+
+    memcpy(go_env, saved_env, sizeof(jmp_buf));
+    exec_depth = depth - 1;
+    current_program_pid = saved_pid;
+    program_stack_size = saved_stack_size;
+    program_exit_code = saved_exit_code;
+    program_traps = saved_traps;
+    program_running = saved_running;
+
+    *status = code;
+    errno = 0;
+    return OK;
 }
 
 void handle_go_command(int argc, char *argv[]) {

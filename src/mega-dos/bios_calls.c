@@ -49,7 +49,7 @@ time_t bios_time(time_t *t) {
 
 int bios_exit(int exit_code, pid_t pid) {
     // Free up any malloc'd items currently on the heap
-    clean_heap(pid);
+    clean_heap(program_pid(pid));
 
     // Pass control back to the monitor via the 'go' command handler. The
     // status goes separately: longjmp() would turn a status of 0 into 1.
