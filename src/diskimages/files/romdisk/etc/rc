@@ -1,0 +1,6 @@
+# /rom0/etc/rc: run by Mega-DOS at startup, before home/profile on each
+# mounted disk. Each line is a command, as typed at the prompt (see
+# "source" in the monitor's user guide). For example:
+#
+#   set PATH /*/bin:.
+#   set HOME /cf0a/home

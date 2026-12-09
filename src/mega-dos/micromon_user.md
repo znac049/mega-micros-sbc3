@@ -26,6 +26,21 @@ It is written predominantly in C with a minimal amount of assembly language.
 How startup errors are displayed depends on how early in the initialisation code they occur. If an error occurs before the duart has been initialise, LEDs and the Hex Display card will be used to indicate what has occurred. If the system has initialised the duart, it will display an appropriate error message on the console serial port.
 
 
+### Startup scripts
+Once the disks are mounted, and before the prompt, the monitor runs these scripts, if they're there:
+
+1. **/rom0/etc/rc**, on the ROM disk.
+2. **home/profile** on each mounted disk, in mount order: **/rom0/home/profile**, then **/cf0a/home/profile**, and so on.
+
+Each runs as `source` would run it: one command per line, as at the prompt, with `#` starting a comment. A line saying **Running _<path>_** comes first. A command that fails doesn't stop the script (to stop at the first failure, put the commands in another script and run it with `source -e`), and a break (Ctrl-C) stops the one that's running. They're the place to set environment variables, such as **PATH**, which then stay set for the prompt:
+```
+# /cf0a/home/profile
+set HOME /cf0a/home
+PATH=/cf0a/bin:/rom0/bin:.
+cd $HOME
+```
+A card put in later doesn't have its profile run.
+
 ## Monitor Commands
 
 ### help - print help message

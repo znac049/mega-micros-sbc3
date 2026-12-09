@@ -602,12 +602,56 @@ void handle_command(char *cmdline) {
     free(line);
 }
 
+/*
+ * Run a startup script, if it's there, as source would (a failing command
+ * doesn't stop it, and a break does)
+ */
+static void run_startup_script(const char *path) {
+    char line[PATH_MAX + 16];
+    struct stat sb;
+
+    if ((stat(path, &sb) != OK) || !S_ISREG(sb.st_mode)) {
+        return;
+    }
+
+    printk("Running %s\n", path);
+    break_requested = NO;
+
+    snprintf(line, sizeof(line), "source %s", path);
+    handle_command(line);
+}
+
+/*
+ * At startup: /rom0/etc/rc, then home/profile on each mounted disk, in
+ * mount order (as /rom0/home/profile, /cf0a/home/profile, ...), so the
+ * environment (PATH, ...) can be set up
+ */
+static void run_startup_scripts(void) {
+    char path[PATH_MAX];
+
+    run_startup_script("/rom0/etc/rc");
+
+    for (int i=0; i<MAX_MOUNTS; i++) {
+        vmp_t *mp = vfs_get_mount(i);
+
+        if ((mp != NULL) && (mp->mounted == YES)) {
+            snprintf(path, sizeof(path), "/%s/home/profile", mp->name);
+            run_startup_script(path);
+        }
+    }
+
+    // The prompt starts afresh
+    command_status = OK;
+    break_requested = NO;
+}
+
 void main(void) {
     char cmdline[MAX_LINE];
     char cwd[PATH_MAX];
 
     setup();
     env_init();
+    run_startup_scripts();
 
     printk("Ready.\n");
 
