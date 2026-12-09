@@ -23,6 +23,11 @@
            /include and /lib on the disk it's on, whatever that's
            mounted as. "cc -v" shows the commands it runs.
 
+  ar     - makes libraries (archives) of object files for vlink:
+           "ar rv libmine.a util.o str.o", then
+           "cc -o prog main.c -L. -lmine". Also lists (t), extracts
+           (x), deletes (d) and prints (p) members.
+
   vcl    - a script: "vcl hello" builds hello from hello.c with cc.
 
   make   - pdpmake, a public domain POSIX make (with GNU-style

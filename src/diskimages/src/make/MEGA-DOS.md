@@ -24,6 +24,10 @@ The default `CFLAGS` is `-O1`, which cc takes as vbcc's `-O=991`. See
 `src/diskimages/src/cc/cc.c` for cc's options, and the tools disk's
 `src/Makefile` for an example.
 
+`$(AR)` is `ar`, also in the tools disk's `bin`, so the built-in `.c.a`
+rule (`$(AR) $(ARFLAGS) $@ $*.o`) works, as do `lib.a(member.o)` targets.
+See `src/diskimages/src/ar/ar.c` for its options.
+
 ## What's different
 
 - There's no shell, so a line is one command: no `;`, `&&`, `|`,
