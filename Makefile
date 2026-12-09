@@ -4,7 +4,8 @@
 # things like the system call numbers in bios.h, so they're always built
 # in this order:
 #
-#   1. lib        - the library, installed (with its headers) into built/
+#   1. lib        - the libraries (libmega, and libcurses from src/curses),
+#                   installed (with their headers) into built/
 #   2. programs   - the programs in src/diskimages, installed onto the
 #                   trees of the disks they go on
 #   3. images     - an ext2 image of each disk but romdisk, and a
@@ -27,6 +28,7 @@ MEGA_MICROS_DIR ?= $(CURDIR)
 export MEGA_MICROS_DIR
 
 LIB_DIR      = src/lib
+CURSES_DIR   = src/curses
 DISKS_DIR    = src/diskimages
 MONITOR_DIR  = src/mega-dos
 
@@ -36,6 +38,7 @@ all: monitor images
 
 lib:
 	$(MAKE) -C $(LIB_DIR) install
+	$(MAKE) -C $(CURSES_DIR) install
 
 programs: lib
 	$(MAKE) -C $(DISKS_DIR) trees
@@ -54,6 +57,7 @@ clean:
 	$(MAKE) -C $(MONITOR_DIR) clean
 	$(MAKE) -C $(DISKS_DIR) clean
 	$(MAKE) -C $(LIB_DIR) clean
+	$(MAKE) -C $(CURSES_DIR) clean
 
 # Run as separate makes, so the clean is finished before anything is built
 rebuild:
