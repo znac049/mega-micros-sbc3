@@ -73,6 +73,26 @@ void handle_run_command(int argc, char *argv[]) {
         return;
     }
 
+    // From a program's system(): run it as spawnv() would, and come back
+    if (program_running == YES) {
+        char *pargv[MAX_ARGS + 1];
+        int n = 0;
+        int status;
+
+        for (int i = first; i < argc; i++) {
+            pargv[n++] = argv[i];
+        }
+        pargv[n] = NULL;
+
+        if (bios_exec(argv[first], pargv, &status) == NOT_OK) {
+            command_failed();
+            printk("%s: not run (errno %d)\n", argv[first], errno);
+            return;
+        }
+        command_status = status;
+        return;
+    }
+
     fd = open(argv[first], O_RDONLY);
     if (fd == NOT_OK) {
         command_failed();

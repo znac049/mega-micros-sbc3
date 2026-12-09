@@ -3,6 +3,7 @@ LIBOBJECTS=access.o \
 			close.o \
 			getcwd.o \
 			getdents.o \
+			getopt.o \
 			getpid.o \
 			getuid.o \
 			isatty.o \

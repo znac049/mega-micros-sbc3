@@ -142,6 +142,14 @@ While the monitor waits at its prompt, it notices cards going in and out:
 
 Nothing is noticed while a command or program is running; that waits for the prompt.
 
+### echo - print a line
+#### Synopsis
+```
+echo [-n] [<word> ...]
+```
+#### Details
+Prints the words, separated by single spaces, and then a new line, unless **-n** is given. For scripts and Makefiles.
+
 ### eval - evaluate expressions
 __Shortform__: **=**
 #### Synopsis
@@ -259,12 +267,12 @@ If the current directory, or one it's in, is moved, **pwd** shows its new name. 
 ### rm - delete files
 #### Synopsis
 ```
-rm <file> [<file> ...]
+rm [-f] <file> [<file> ...]
 ```
 #### Details
 Deletes each **_<file>_**. A directory needs **rmdir**, and a file that's open (by a program that's still running, for instance) can't be deleted. If the file has other names (hard links), only this name goes. The filesystem must be writable, so not the ROM disk.
 
-The last part of a name can have wildcards in it, as in a Unix shell: **\*** matches any characters, **?** any one character, and **[...]** any one of those in the brackets (`rm /cf0/src/*.o`). A name starting with **.** is only matched by a pattern that starts with one. A pattern that matches nothing is an error. A character that doesn't print can be typed as **\x** and two hex digits, as **dir** shows it, and a backslash as **\\\\**.
+The last part of a name can have wildcards in it, as in a Unix shell: **\*** matches any characters, **?** any one character, and **[...]** any one of those in the brackets (`rm /cf0/src/*.o`). A name starting with **.** is only matched by a pattern that starts with one. A pattern that matches nothing is an error, as is a file that isn't there, unless **-f** is given (as in Makefiles' `rm -f`). A character that doesn't print can be typed as **\x** and two hex digits, as **dir** shows it, and a backslash as **\\\\**.
 
 ### rmdir - delete empty directories
 #### Synopsis
@@ -474,6 +482,7 @@ Most calls return 0 (`OK`) when they work and -1 (`NOT_OK`) when they fail. Call
 | 28 | BIOS_MKDIR | path, mode | OK |
 | 29 | BIOS_RENAME | from, to | OK |
 | 30 | BIOS_EXEC | path, argv, status | OK |
+| 31 | BIOS_SYSTEM | command | its status |
 
 #### 0: BIOS_PUTCHAR - send a character
 `int putchar(int port, int c)`
@@ -666,13 +675,16 @@ Makes the directory **path**, with permissions **mode**. The directory it goes i
 Renames **from** to **to**, which must be on the same filesystem (EXDEV otherwise: copy it, then delete the original, as the **rename** command does). Whatever is at **to** is replaced if it's the same kind of thing (an empty directory, for a directory): otherwise EISDIR, ENOTDIR or ENOTEMPTY. Moving a directory inside itself gives EINVAL, and the top directory of a mount EBUSY.
 
 #### 30: BIOS_EXEC - run another program, and come back
-`int spawnv(const char *path, char *const argv[])`, `int spawnl(const char *path, const char *arg0, ..., NULL)` (`<unistd.h>`), `int system(const char *command)` (`<stdlib.h>`)
+`int spawnv(const char *path, char *const argv[])`, `int spawnl(const char *path, const char *arg0, ..., NULL)` (`<unistd.h>`)
 
 Loads a program and runs it; when it ends, the program that asked carries on, and gets its exit status. **path** is the program's file, or, with no `/` in it, a name looked for as the prompt does: in the current directory, then `/bin` on each mount. **argv** is its arguments, ending with NULL (NULL on its own gives it just its path). The call itself takes a third parameter, where the status goes, and returns OK; `spawnv()` returns the status, or -1 if the program couldn't be run, with errno set: ENOENT (not found), ENOEXEC (not a program, or one that can't be moved), ENOMEM (no room), EAGAIN (nested too deeply: 8 programs below the one run from the prompt). errno is 0 when a program has run.
 
 The program that asked is still in memory, usually where programs are linked, so the new one goes wherever there's room: it must be relocatable (see **run**). It gets its own stack, its memory (and anything it mallocs) is freed when it ends, and any files it leaves open are closed; the caller's are left as they were. A break stops it, and the program that ran it too, and so on up to the prompt.
 
-`system()` splits its command into words at spaces (a word in double quotes can hold them) and runs the first as a program: the monitor's built-in commands and scripts can't be run this way.
+#### 31: BIOS_SYSTEM - run a command line, and come back
+`int system(const char *command)` (`<stdlib.h>`)
+
+Runs **command** as though it had been typed at the prompt: a built-in command, a script or a program (run as BIOS_EXEC runs one, so it must be relocatable), and the program that asked carries on afterwards. Leading spaces and tabs are skipped, and tabs count as spaces. Returns the command's status: 0 if it worked, a program's exit status, or non-zero if it failed; `system(NULL)` returns 1. **go** can't be used this way (it would replace the program that asked), and **run** runs its program as BIOS_EXEC does.
 
 ## Installing the monitor
 

@@ -21,17 +21,32 @@
 # SOFTWARE.
 
 # Builds the disk images: the programs in src/, installed onto the trees
-# of the disks they go on, and an ext2 image for each disk. disks.mk
-# lists the disks.
+# of the disks they go on, and for each disk an ext2 image and a
+# compressed tar of its files. disks.mk lists the disks.
 #
 #   make            build everything, fill the trees and make the images
+#                   and archives
 #   make trees      build the programs and fill the trees, but make no images
 #   make images     the same as make
 #   make list       show each program and the disks it goes on
-#   make clean      clean the programs, and remove the trees and images
+#   make clean      clean the programs, and remove the trees, images and
+#                   archives
 #
-#   make images-only    make the images from the trees as they are
+#   make images-only    make the images and archives from the trees as
+#                       they are
 #   make image-tools    make just one image (likewise)
+#   make archives       make just the archives (likewise)
+#   make archive-tools  make just one archive (likewise)
+#
+# The archives (archives/<disk>.tar.gz) are for downloading: much smaller
+# than the images, and they fit a card of any size. Make an ext2
+# filesystem with 2048-byte blocks (the only size Mega-DOS reads), mount
+# it, and unpack the archive into the top of it:
+#
+#     mkfs.ext2 -b 2048 -L tools /dev/sdX1
+#     mount /dev/sdX1 /mnt
+#     tar -xzpf tools.tar.gz -C /mnt
+#     umount /mnt
 #
 # The trees are emptied and refilled each time, so a program taken off a
 # disk (or removed) doesn't linger on it. romdisk's tree is filled here,
@@ -47,13 +62,16 @@ PROGRAMS_DIR := src
 
 IMAGES := $(addprefix $(DISK_IMAGES_DIR)/,$(addsuffix .img,$(IMAGE_DISKS)))
 IMAGE_TARGETS := $(addprefix image-,$(IMAGE_DISKS))
+ARCHIVE_TARGETS := $(addprefix archive-,$(IMAGE_DISKS))
 
 all: images
 
 images: trees
 	$(MAKE) images-only
 
-images-only: $(IMAGE_TARGETS)
+images-only: $(IMAGE_TARGETS) $(ARCHIVE_TARGETS)
+
+archives: $(ARCHIVE_TARGETS)
 
 # Strip one fixed file in a tree, if it's there: $(call strip_file,disk,file)
 define strip_file
@@ -89,11 +107,24 @@ $(IMAGE_TARGETS): image-%:
 		-d $(DISK_TREES_DIR)/$* $(DISK_IMAGES_DIR)/$*.img $(DISK_SIZE_$*)M
 	@echo "  $*.img: $(DISK_SIZE_$*) MB, $$(du -sk $(DISK_TREES_DIR)/$* | cut -f1) KB used"
 
+# A disk's files, as they go on the disk (from its top), owned by root and
+# in name order, so the same tree gives the same archive (gzip -n leaves out
+# the archive's own name and time)
+$(ARCHIVE_TARGETS): archive-%:
+	@if [ ! -d $(DISK_TREES_DIR)/$* ]; then \
+		echo "No tree for $* yet: make trees first"; exit 1; \
+	fi
+	mkdir -p $(DISK_ARCHIVES_DIR)
+	rm -f $(DISK_ARCHIVES_DIR)/$*.tar.gz
+	tar --sort=name --owner=0 --group=0 --numeric-owner \
+		-I 'gzip -9 -n' -cf $(DISK_ARCHIVES_DIR)/$*.tar.gz -C $(DISK_TREES_DIR)/$* .
+	@echo "  $*.tar.gz: $$(du -k $(DISK_ARCHIVES_DIR)/$*.tar.gz | cut -f1) KB, $$(du -sk $(DISK_TREES_DIR)/$* | cut -f1) KB unpacked"
+
 list:
 	@$(MAKE) -s --no-print-directory -C $(PROGRAMS_DIR) list
 
 clean:
 	$(MAKE) -C $(PROGRAMS_DIR) clean
-	rm -rf $(DISK_TREES_DIR) $(DISK_IMAGES_DIR)
+	rm -rf $(DISK_TREES_DIR) $(DISK_IMAGES_DIR) $(DISK_ARCHIVES_DIR)
 
-.PHONY: all images images-only trees list clean $(IMAGE_TARGETS)
+.PHONY: all images images-only archives trees list clean $(IMAGE_TARGETS) $(ARCHIVE_TARGETS)

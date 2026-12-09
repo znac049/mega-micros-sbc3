@@ -71,6 +71,11 @@ ssize_t read(int fd, void *buf, size_t count);
 int rmdir(const char *pathname);
 ssize_t write(int fd, void *buf, size_t count);
 int syscall(int number, int p1, int p2, int p3);
+
+// getopt.c: command line options
+extern char *optarg;
+extern int optind, opterr, optopt;
+int getopt(int argc, char *const argv[], const char *optstring);
 int unlink(const char *pathname);
 
 // Mega-DOS: run another program, and carry on when it ends (spawn.c)

@@ -116,6 +116,7 @@ trap0_call_table::
         dc.l    bios_mkdir
         dc.l    bios_rename
         dc.l    bios_exec
+        dc.l    bios_system
 t0ct_end     
 
         end

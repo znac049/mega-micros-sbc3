@@ -144,6 +144,11 @@ static int add_name(char ***names, int *count, int *room, char *name) {
  * said why, starting with cmd).
  */
 int cmd_expand(const char *cmd, const char *arg, char ***names) {
+    return cmd_expand_quiet(cmd, arg, names, NO);
+}
+
+/* The same, but with quiet = YES, nothing is said when nothing matches */
+int cmd_expand_quiet(const char *cmd, const char *arg, char ***names, bool_t quiet) {
     char pattern[PATH_MAX];
     char dir[PATH_MAX];
     const char *leaf;
@@ -217,7 +222,9 @@ int cmd_expand(const char *cmd, const char *arg, char ***names) {
     if (count == 0) {
         free(*names);
         *names = NULL;
-        printk("%s: %s: no match\n", cmd, arg);
+        if (!quiet) {
+            printk("%s: %s: no match\n", cmd, arg);
+        }
         errno = ENOENT;
         return NOT_OK;
     }

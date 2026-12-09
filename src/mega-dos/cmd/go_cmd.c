@@ -144,7 +144,22 @@ static int do_the_business(uint32_t entry, int argc, char *argv[]) {
 int go_run(int argc, char *argv[]) {
     // What the monitor has open itself, such as a script running this
     uint32_t monitor_files = vfs_open_files();
-    int res = do_the_business(go_address, argc, argv);
+    char *args[MAX_ARGS + 1];
+    int res;
+
+    /*
+     * C says argv[argc] is NULL, and programs (make, for one) count on it,
+     * but the monitor's own lists don't end with one
+     */
+    if (argc > MAX_ARGS) {
+        argc = MAX_ARGS;
+    }
+    for (int i = 0; i < argc; i++) {
+        args[i] = argv[i];
+    }
+    args[argc] = NULL;
+
+    res = do_the_business(go_address, argc, args);
 
     // Close anything the program left open, so its writes are flushed
     vfs_close_all_except(monitor_files);
@@ -260,10 +275,66 @@ int bios_exec(const char *path, char *const argv[], int *status) {
     return OK;
 }
 
+/*
+ * BIOS_SYSTEM: run a command line, as though it had been typed at the
+ * prompt, from inside a program, which carries on afterwards: a built-in
+ * command, a script, or a program (run as BIOS_EXEC runs one). Returns
+ * the command's status: 0 if it worked, a program's exit status, or
+ * non-zero (1 for a built-in command) if it failed. A NULL command returns 0: commands can be run.
+ */
+int bios_system(const char *command) {
+    char line[MAX_LINE];
+    char *s;
+    size_t len;
+
+    if (command == NULL) {
+        return 0;
+    }
+
+    // Skip leading white space, and treat tabs as spaces (Makefiles)
+    while ((*command == ' ') || (*command == '\t')) {
+        command++;
+    }
+
+    len = strlen(command);
+    if (len >= sizeof(line)) {
+        errno = E2BIG;
+        return NOT_OK;
+    }
+    memcpy(line, command, len + 1);
+
+    for (s = line; *s != EOS; s++) {
+        if (*s == '\t') {
+            *s = ' ';
+        }
+    }
+    while ((len > 0) && ((line[len - 1] == '\n') || (line[len - 1] == '\r') ||
+                         (line[len - 1] == ' '))) {
+        line[--len] = EOS;
+    }
+
+    if (len == 0) {
+        return 0;
+    }
+
+    handle_command(line);
+    errno = 0;
+
+    // A failed command is NOT_OK (-1), which system() keeps for "couldn't run"
+    return (command_status == NOT_OK) ? 1 : command_status;
+}
+
 void handle_go_command(int argc, char *argv[]) {
     long val;
     expr_error_t res;
     int error_pos;
+
+    // From a program's system(): it would replace the program that asked
+    if (program_running == YES) {
+        command_failed();
+        printk("go: not from inside a program\n");
+        return;
+    }
 
     argv[0] = program_name;
     // printk("Args are:\n");

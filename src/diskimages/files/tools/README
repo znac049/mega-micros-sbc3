@@ -17,6 +17,19 @@
   vlink  - a port of vlink, a linker that sits alongside vasm and
            vbcc.
 
+  cc     - compiles and links C programs, as cc does on Unix, by
+           running vbcc, vasm and vlink: "cc -o hello hello.c",
+           "cc -c util.c", "cc -o prog main.o util.o". It finds
+           /include and /lib on the disk it's on, whatever that's
+           mounted as. "cc -v" shows the commands it runs.
+
+  vcl    - a script: "vcl hello" builds hello from hello.c with cc.
+
+  make   - pdpmake, a public domain POSIX make (with GNU-style
+           extensions). src/Makefile builds src/hello.c with it. See
+           src/diskimages/src/make/MEGA-DOS.md for what's different
+           on Mega-DOS.
+
 
 ## Building programs here (in /include and /lib)
   The C library's headers, and in /lib the library itself, crt0.o,

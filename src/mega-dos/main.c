@@ -33,6 +33,8 @@ SOFTWARE.
 #include <machine.h>
 #include <sys/stat.h>
 
+#include <errno.h>
+
 #include "micromon.h"
 #include "acrtc.h"
 #include "expr.h"
@@ -61,6 +63,7 @@ static command_t commands[] = {
     {"dir",         0, COMMAND, {handle_dir_command},       VEC},
     {"disassemble", 3, COMMAND, {handle_disasm_command},    VEC},
     {"e2test",      0, COMMAND, {handle_e2test_command},    VEC},
+    {"echo",        0, COMMAND, {handle_echo_command},      VEC},
     {"eject",       0, COMMAND, {handle_eject_command},     VEC},
     {"eval",        2, COMMAND, {handle_eval_command},      STR},
     {"go",          0, COMMAND, {handle_go_command},        VEC},
@@ -165,6 +168,7 @@ static void print_help(void) {
     printk("  chmod <octal mode> <file> ...\n");
     printk("  cls\n");
     printk("  e2test <mount>\n");
+    printk("  echo [-n] [<word> ...]\n");
     printk("  eject [cf0|cf1]\n");
     printk("  dir [ <path> ]\n");
     printk("  disassemble <address>\n");
@@ -177,7 +181,7 @@ static void print_help(void) {
     printk("  mkdir [-p] <directory> ...\n");
     printk("  mount [cf0|cf1]\n");
     printk("  probe\n");
-    printk("  rm <file> ...\n");
+    printk("  rm [-f] <file> ...\n");
     printk("  rmdir <directory> ...\n");
     printk("  rtc (erase) | (time [hh:mm[:ss]]) | (date [yyyy:mm:dd])\n");
     printk("  run [-a <address>|-a any] <file> [<args> ...]\n");
@@ -199,6 +203,25 @@ static command_t *find_command(char *cmd) {
 }
 
 /*
+ * name = the current directory pwd and rel joined, without a doubled '/'
+ * or leading "./": "/cf0a/" and "./prog" give "/cf0a/prog"
+ */
+static void join_cwd(char *name, const char *pwd, const char *rel) {
+    size_t len = strlen(pwd);
+
+    while ((len > 0) && (pwd[len - 1] == '/')) {
+        len--;
+    }
+    while ((rel[0] == '.') && (rel[1] == '/')) {
+        rel += 2;
+        while (*rel == '/') {
+            rel++;
+        }
+    }
+    snprintf(name, PATH_MAX, "%.*s/%s", (int)len, pwd, rel);
+}
+
+/*
  * Find a program on disk and open it. The path it was found at is left in
  * name (PATH_MAX bytes), so the program can be told where it is.
  */
@@ -213,6 +236,26 @@ int find_command_on_disk(char *cmdline, char *name) {
     }
 
     /*
+     * A name with a '/' in it is the program's path (from the current
+     * directory, if it doesn't start with one): nowhere else is looked at
+     */
+    if (strchr(argv[0], '/') != NULL) {
+        if ((stat(argv[0], &sb) == OK) && S_ISREG(sb.st_mode)) {
+            if (argv[0][0] == '/') {
+                snprintf(name, PATH_MAX, "%s", argv[0]);
+            }
+            else if (getcwd(pwd, sizeof(pwd)) != NULL) {
+                join_cwd(name, pwd, argv[0]);
+            }
+            else {
+                snprintf(name, PATH_MAX, "%s", argv[0]);
+            }
+            return open(name, O_RDONLY);
+        }
+        return NOT_OK;
+    }
+
+    /*
      * Keep is simple, so look 
      * - in the current directory
      * - in /bin on every mountpoint, in mount
@@ -220,7 +263,7 @@ int find_command_on_disk(char *cmdline, char *name) {
      */
 
     if (getcwd(pwd, sizeof(pwd)) != NULL) {
-        snprintf(name, PATH_MAX, "%s/%s", pwd, argv[0]);
+        join_cwd(name, pwd, argv[0]);
 
         if (stat(name, &sb) == OK) {
             // Something found. Check it's a file
@@ -364,6 +407,29 @@ void handle_command(char *cmdline) {
                 break;
 
             case EX_ELF:
+                if (program_running == YES) {
+                    /*
+                     * A program's system() call is running this: the
+                     * program is still in memory, waiting, so run this one
+                     * as it would with spawnv(), and come back
+                     */
+                    char *pargv[MAX_ARGS + 1];
+                    int status;
+
+                    close(fd);
+                    argc = split_str(cmdline, ' ', pargv, MAX_ARGS);
+                    pargv[0] = path;
+                    pargv[argc] = NULL;
+
+                    if (bios_exec(path, pargv, &status) == NOT_OK) {
+                        command_failed();
+                        printk("%s: not run (errno %d)\n", path, errno);
+                        return;
+                    }
+                    command_status = status;
+                    break;
+                }
+
                 res = load_elf(fd, &entry);
                 close(fd);
 

@@ -7,7 +7,8 @@
 #   1. lib        - the library, installed (with its headers) into built/
 #   2. programs   - the programs in src/diskimages, installed onto the
 #                   trees of the disks they go on
-#   3. images     - an ext2 image of each disk but romdisk
+#   3. images     - an ext2 image of each disk but romdisk, and a
+#                   .tar.gz of its files (src/diskimages/archives)
 #   4. monitor    - Mega-DOS, plus the romdisk image made from its tree
 #
 #   make            build all of them, in order

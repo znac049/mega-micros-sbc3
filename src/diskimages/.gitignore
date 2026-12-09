@@ -1,3 +1,4 @@
-# Built by the Makefile: the disks' trees and images
+# Built by the Makefile: the disks' trees, images and archives
 trees/
 images/
+archives/

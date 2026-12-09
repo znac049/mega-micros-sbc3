@@ -25,83 +25,27 @@ SOFTWARE.
 /*
  * int system(const char *command);
  *
- * Run a program, with arguments, and carry on when it ends: command is
- * split into words at spaces and tabs (a word in double quotes can hold
- * them), and the first names the program, found as spawnv() finds it.
- * Only programs can be run this way, not the monitor's built-in commands
- * or scripts.
+ * Run a command line, as though it had been typed at Mega-DOS's prompt,
+ * and carry on when it's done: a built-in command (rm, copy, mkdir, ...),
+ * a script, or a program (which, like spawnv()'s, must be relocatable).
+ * Leading white space is skipped and tabs count as spaces.
  *
- * Returns the program's exit status, or -1 (errno set) if it couldn't be
- * run. system(NULL) returns 1: programs can be run.
+ * Returns the command's status: 0 if it worked, a program's exit status,
+ * or non-zero if it failed. system(NULL) returns 1: commands can be run.
  */
 
 #include <stddef.h>
-#include <string.h>
-#include <stdlib.h>
-#include <errno.h>
 #include <unistd.h>
-
-#define MAX_SYSTEM_ARGS     32
-#define MAX_SYSTEM_LINE     256
+#include <bios.h>
 
 #if !defined(BAREMETAL)
 
 int system(const char *command) {
-    char line[MAX_SYSTEM_LINE];
-    char *argv[MAX_SYSTEM_ARGS + 1];
-    int argc = 0;
-    char *p = line;
-
     if (command == NULL) {
         return 1;
     }
 
-    if (strlen(command) >= sizeof(line)) {
-        errno = E2BIG;
-        return -1;
-    }
-    strcpy(line, command);
-
-    while (*p != '\0') {
-        char *word;
-
-        while ((*p == ' ') || (*p == '\t')) {
-            p++;
-        }
-        if (*p == '\0') {
-            break;
-        }
-
-        if (argc == MAX_SYSTEM_ARGS) {
-            errno = E2BIG;
-            return -1;
-        }
-
-        if (*p == '"') {
-            word = ++p;
-            while ((*p != '\0') && (*p != '"')) {
-                p++;
-            }
-        }
-        else {
-            word = p;
-            while ((*p != '\0') && (*p != ' ') && (*p != '\t')) {
-                p++;
-            }
-        }
-        if (*p != '\0') {
-            *p++ = '\0';
-        }
-        argv[argc++] = word;
-    }
-    argv[argc] = NULL;
-
-    if (argc == 0) {
-        errno = EINVAL;
-        return -1;
-    }
-
-    return spawnv(argv[0], argv);
+    return syscall(BIOS_SYSTEM, (int)command, 0, 0);
 }
 
 #endif

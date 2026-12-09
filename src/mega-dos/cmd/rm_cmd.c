@@ -41,28 +41,42 @@ SOFTWARE.
 #include "micromon.h"
 
 /*
- * rm <file> ...: a name can have wildcards in its last part (*, ? and
- * [...], as in a Unix shell), and \xNN for a character that doesn't
- * print, as dir shows it.
+ * rm [-f] <file> ...: a name can have wildcards in its last part (*, ?
+ * and [...], as in a Unix shell), and \xNN for a character that doesn't
+ * print, as dir shows it. With -f, a file that isn't there (or a pattern
+ * that matches nothing) isn't an error, as in Makefiles' "rm -f".
  */
 void handle_rm_command(int argc, char *argv[]) {
-    if (argc < 2) {
+    bool_t force = NO;
+    int first = 1;
+
+    if ((argc >= 2) && (strcmp(argv[1], "-f") == 0)) {
+        force = YES;
+        first = 2;
+    }
+
+    if ((argc <= first) && !force) {
         command_failed();
-        printk("usage: rm <file> [<file> ...]\n");
+        printk("usage: rm [-f] <file> [<file> ...]\n");
         return;
     }
 
-    for (int i=1; i<argc; i++) {
+    for (int i=first; i<argc; i++) {
         char **names;
-        int count = cmd_expand("rm", argv[i], &names);
+        int count = cmd_expand_quiet("rm", argv[i], &names, force);
 
         if (count == NOT_OK) {
-            command_failed();
+            if (!(force && (errno == ENOENT))) {
+                command_failed();
+            }
             continue;
         }
 
         for (int n=0; n<count; n++) {
             if (bios_unlink(names[n]) != OK) {
+                if (force && (errno == ENOENT)) {
+                    continue;
+                }
                 char shown[PATH_MAX];
 
                 cmd_shown(names[n], shown, sizeof(shown));
