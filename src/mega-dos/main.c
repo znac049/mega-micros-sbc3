@@ -318,12 +318,13 @@ static int search_path(const char *cmd, char *name) {
  * name (PATH_MAX bytes), so the program can be told where it is.
  */
 int find_command_on_disk(char *cmdline, char *name) {
-    char *argv[MAX_ARGS];
-    int argc = split_str(cmdline, ' ', argv, MAX_ARGS);
+    char *argv[1];
     char pwd[PATH_MAX];
     struct stat sb;
 
-    if (argc == 0) {
+    // It's the command's name alone, already without quotes
+    argv[0] = cmdline;
+    if (cmdline[0] == EOS) {
         return NOT_OK;
     }
 
@@ -414,7 +415,11 @@ static void run_script(const char *path, char *cmdline) {
     src_argv[0] = "source";
     src_argv[++n] = (char *)path;
 
-    argc = split_str(cmdline, ' ', argv, MAX_ARGS);
+    argc = split_args(cmdline, argv, MAX_ARGS, NO);
+    if (argc == NOT_OK) {
+        command_failed();
+        return;
+    }
     for (int i=1; (i < argc) && (n < MAX_ARGS - 1); i++) {
         src_argv[++n] = argv[i];
     }
@@ -426,19 +431,22 @@ static void run_script(const char *path, char *cmdline) {
 static void run_command(char *cmdline) {
     command_t *cmd;
     char cmdstr[MAX_LINE];
-    char *cp;
+    char *first[1];
+    int n;
 
     command_status = OK;
 
+    // The command's name: the first word, without any quotes
     strcpy(cmdstr, cmdline);
-    cp = strchr(cmdstr, ' ');
-    if (cp != NULL) {
-        *cp = EOS;
-    }
-
-    if (strblank(cmdstr) == YES) {
+    n = split_args(cmdstr, first, 1, YES);
+    if (n == NOT_OK) {
+        command_failed();
         return;
     }
+    if (n == 0) {
+        return;
+    }
+    memmove(cmdstr, first[0], strlen(first[0]) + 1);
 
     cmd = find_command(cmdstr);
 
@@ -476,7 +484,11 @@ static void run_command(char *cmdline) {
                     int status;
 
                     close(fd);
-                    argc = split_str(cmdline, ' ', pargv, MAX_ARGS);
+                    argc = split_args(cmdline, pargv, MAX_ARGS, NO);
+                    if (argc == NOT_OK) {
+                        command_failed();
+                        return;
+                    }
                     pargv[0] = path;
                     pargv[argc] = NULL;
 
@@ -502,7 +514,11 @@ static void run_command(char *cmdline) {
                 // path), and 'go' on its own will re-run it
                 snprintf(program_name, sizeof(program_name), "%s", path);
                 go_address = entry;
-                argc = split_str(cmdline, ' ', argv, MAX_ARGS);
+                argc = split_args(cmdline, argv, MAX_ARGS, NO);
+                if (argc == NOT_OK) {
+                    command_failed();
+                    return;
+                }
                 argv[0] = program_name;
                 go_run(argc, argv);
                 
@@ -548,8 +564,12 @@ static void run_command(char *cmdline) {
             case VEC:
                 {
                     char *argv[MAX_ARGS];
-                    int argc = split_str(cmdline, ' ', argv, MAX_ARGS);
+                    int argc = split_args(cmdline, argv, MAX_ARGS, NO);
 
+                    if (argc == NOT_OK) {
+                        command_failed();
+                        return;
+                    }
                     cmd->handler(argc, argv);
                 }
                 break;
@@ -557,8 +577,12 @@ static void run_command(char *cmdline) {
             case BOTH:
                 {
                     char *argv[MAX_ARGS];
-                    int argc = split_str(cmdline, ' ', argv, MAX_ARGS);
+                    int argc = split_args(cmdline, argv, MAX_ARGS, NO);
 
+                    if (argc == NOT_OK) {
+                        command_failed();
+                        return;
+                    }
                     cmd->handler(argc, argv, cmdline);
                 }
                 break;

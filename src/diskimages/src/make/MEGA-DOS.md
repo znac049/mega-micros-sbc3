@@ -31,7 +31,8 @@ See `src/diskimages/src/ar/ar.c` for its options.
 ## What's different
 
 - There's no shell, so a line is one command: no `;`, `&&`, `|`,
-  redirection or `$$(...)`. Use a line for each command.
+  redirection or `$$(...)`. Use a line for each command. Quotes work as
+  in a shell (`"..."`, `'...'`), so `-DMSG="hello world"` is one argument.
 - Commands' output can't be captured, so `VAR != command` and
   `$(shell command)` come out empty.
 - Parallel builds (`-j`) run one command at a time.

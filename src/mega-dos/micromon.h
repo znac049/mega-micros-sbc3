@@ -298,6 +298,11 @@ int exec_program(const char *path, char *const argv[], int *status, char **envp)
 uint32_t bios_environ(char **vars);
 int bios_system(const char *command);
 int find_command_on_disk(char *cmdline, char *name);
+
+// Command line arguments, with quotes (args.c)
+int split_args(char *line, char *argv[], int max, bool_t first_only);
+int unquote(char *s);
+int escape_quotes(const char *value, char *out, size_t room);
 extern jmp_buf go_env;
 extern int program_exit_code;
 void handle_go_command(int argc, char *argv[]);

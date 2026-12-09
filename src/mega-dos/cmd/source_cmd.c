@@ -99,17 +99,19 @@ static int substitute(const char *line, char *out, int argc, char *argv[], int l
         else if ((end == p + 3) && (p[2] == '*')) {
             // All the arguments, with a space between each
             for (int i=1; i<argc; i++) {
-                size_t len = strlen(argv[i]);
-
-                if (n + len + 2 >= MAX_LINE) {
-                    goto too_long;
-                }
+                int len;
 
                 if (i > 1) {
+                    if (n + 2 >= MAX_LINE) {
+                        goto too_long;
+                    }
                     out[n++] = ' ';
                 }
 
-                memcpy(&out[n], argv[i], len);
+                len = escape_quotes(argv[i], &out[n], MAX_LINE - n);
+                if (len < 0) {
+                    goto too_long;
+                }
                 n += len;
             }
 
@@ -149,12 +151,15 @@ static int substitute(const char *line, char *out, int argc, char *argv[], int l
             value = (i < argc)?argv[i]:"";
         }
 
-        if (n + strlen(value) >= MAX_LINE) {
-            goto too_long;
-        }
+        {
+            // Quotes in an argument are kept as characters
+            int len = escape_quotes(value, &out[n], MAX_LINE - n);
 
-        strcpy(&out[n], value);
-        n += strlen(value);
+            if (len < 0) {
+                goto too_long;
+            }
+            n += len;
+        }
         p = end;
     }
 

@@ -123,6 +123,15 @@ static void env_tests(const char *self) {
     st = system(cmd);
     check(st == 0, "system() replaces $SPAWN_TEST, and its program gets it too");
 
+    // Quotes keep a value with spaces (and quotes) in one argument
+    setenv("QUOTED", "two  spaces, \"quotes\" and it's", 1);
+    snprintf(cmd, sizeof(cmd), "%s env QUOTED \"$QUOTED\"", self);
+    st = system(cmd);
+    check(st == 0, "\"$QUOTED\" is one argument, spaces and quotes kept");
+    snprintf(cmd, sizeof(cmd), "%s env QUOTED 'two  spaces, \"quotes\" and it'\\''s'", self);
+    st = system(cmd);
+    check(st == 0, "'...' keeps everything, and \\' is a quote");
+
     st = system("set SYS_ONLY=1");
     check(st == 0, "system() can run set");
     check(getenv("SYS_ONLY") == NULL, "...which doesn't change this program's variables");

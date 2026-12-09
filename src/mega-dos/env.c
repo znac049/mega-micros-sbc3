@@ -246,17 +246,32 @@ void env_init(void) {
  * line. A variable that isn't set is replaced by nothing. As $ also starts
  * a hex number, $NAME is only a variable if NAME isn't all hex digits:
  * $PATH is one, but $C0DE and $CC are numbers (use ${CC}). \$ is a $ that
- * isn't replaced. Returns OK, or NOT_OK (with a message) if the line is
- * wrong or too long for out.
+ * isn't replaced, and nothing in '...' is. Quotes in a value are escaped
+ * (\"), so they're kept as characters when the line is split into its
+ * arguments (split_args()). Returns OK, or NOT_OK (with a message) if the
+ * line is wrong or too long for out.
  */
 int env_expand(const char *in, char *out, size_t size, int last_status) {
     size_t n = 0;
     char num[12];
+    char quote = EOS;
 
     for (const char *p = in; *p != EOS; p++) {
         const char *value = NULL;
         const char *name;
         size_t len;
+
+        // In '...', nothing is replaced
+        if (quote == '\'') {
+            if (n + 1 >= size) {
+                goto too_long;
+            }
+            out[n++] = *p;
+            if (*p == '\'') {
+                quote = EOS;
+            }
+            continue;
+        }
 
         if ((p[0] == '\\') && (p[1] == '$')) {
             if (n + 1 >= size) {
@@ -267,8 +282,9 @@ int env_expand(const char *in, char *out, size_t size, int last_status) {
             continue;
         }
 
-        if ((p[0] == '\\') && (p[1] == '\\')) {
-            // Left as it is (for wildcards), so \\$X still has its $X
+        if ((p[0] == '\\') && (p[1] != EOS)) {
+            // Left as it is: \\ and \x41 (for wildcards), \" and \' (for
+            // split_args()), so \\$X still has its $X
             if (n + 2 >= size) {
                 goto too_long;
             }
@@ -282,6 +298,13 @@ int env_expand(const char *in, char *out, size_t size, int last_status) {
                 goto too_long;
             }
             out[n++] = *p;
+
+            if (*p == '"') {
+                quote = (quote == '"') ? EOS : '"';
+            }
+            else if ((*p == '\'') && (quote == EOS)) {
+                quote = '\'';
+            }
             continue;
         }
 
@@ -362,12 +385,11 @@ int env_expand(const char *in, char *out, size_t size, int last_status) {
         }
 
         if (value != NULL) {
-            size_t vlen = strlen(value);
+            int vlen = escape_quotes(value, &out[n], size - n);
 
-            if (n + vlen >= size) {
+            if (vlen < 0) {
                 goto too_long;
             }
-            memcpy(&out[n], value, vlen);
             n += vlen;
         }
     }
@@ -410,7 +432,8 @@ static void list_vars(void) {
 
 /*
  * Set a variable from "NAME=value" or "NAME value" (the value is the rest
- * of the line, and can have spaces in it, or be empty). s is changed.
+ * of the line, and can have spaces in it, or be empty, with its quotes
+ * taken out: X="a  b" keeps both spaces). s is changed.
  */
 static void assign(char *s, const char *who) {
     char *value;
@@ -433,6 +456,10 @@ static void assign(char *s, const char *who) {
     }
 
     s[len] = EOS;
+    if (unquote(value) != OK) {
+        command_failed();
+        return;
+    }
     if (env_set(s, value) != OK) {
         command_failed();
         printk("%s: out of memory\n", who);

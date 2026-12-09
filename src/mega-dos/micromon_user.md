@@ -393,7 +393,7 @@ set <name> <value>
 <name>=<value>
 ```
 #### Details
-With no arguments, lists the environment variables, in name order. Otherwise sets **_<name>_** to **_<value>_**, which is the rest of the line: it can have spaces in it, or be empty. A line that's just **_<name>_=_<value>_** does the same. Names are letters, digits and **_**, not starting with a digit. See [Environment variables](#environment-variables).
+With no arguments, lists the environment variables, in name order. Otherwise sets **_<name>_** to **_<value>_**, which is the rest of the line: it can have spaces in it, or be empty. Quotes are taken out of it, as for arguments (see [Quoting](#quoting)), so `set X "a  b"` keeps both spaces. A line that's just **_<name>_=_<value>_** does the same. Names are letters, digits and **_**, not starting with a digit. See [Environment variables](#environment-variables).
 ```
 set HOME /cf0a
 PATH=$PATH:$HOME/games
@@ -432,7 +432,7 @@ Before any command line runs (typed, from a script, or from a program's `system(
 | `$?` or `${?}` | the status of the last command: 0 if it worked |
 | `\$` | a `$` that isn't replaced |
 
-`$` also starts a hex number, so `$NAME` is only a variable if **NAME** isn't all hex digits: `$PATH` and `$HOME` are variables, but `$AA0000`, `$C0DE` and `$CC` are numbers, as before. Use `${CC}` for a variable whose name could be a number. A value with spaces in it becomes more than one argument, as nothing is quoted. This happens for every command, built in or not: `cd $HOME`, `copy $SRC/*.c .`, `echo $PATH`.
+`$` also starts a hex number, so `$NAME` is only a variable if **NAME** isn't all hex digits: `$PATH` and `$HOME` are variables, but `$AA0000`, `$C0DE` and `$CC` are numbers, as before. Use `${CC}` for a variable whose name could be a number. This happens for every command, built in or not: `cd $HOME`, `copy $SRC/*.c .`, `echo $PATH`. A value with spaces in it becomes more than one argument, unless it's in double quotes (`"$NAME"`): see [Quoting](#quoting).
 
 ### PATH
 A command that isn't built in, and has no `/` in it, is looked for in each directory on **PATH** in turn, separated by `:`. An empty one, or `.`, is the current directory. One whose first part is `*` stands for every mounted disk, in mount order, so `/*/bin` is the **bin** directory on each, including cards put in later. PATH starts as:
@@ -443,6 +443,25 @@ which is the bin directory on every disk, then the current directory. To run onl
 
 ### Programs
 A program starts with a copy of the variables of whatever ran it: the monitor's, or the program that ran it with `spawnv()` or `system()`. Changes it makes (`setenv()`, `unsetenv()`, `putenv()`) are its own: the programs and commands it runs get them, but the monitor, and the program that ran it, don't. So `make` passes **MAKEFLAGS** to the makes it runs. Likewise, a **set** run with `system()` only lasts until `system()` returns.
+
+## Quoting
+A command line is split into its arguments at spaces (and tabs). Quotes keep spaces in an argument, as in a Unix shell:
+
+| | |
+|---|---|
+| `"..."` | spaces are kept; `$NAME` is still replaced |
+| `'...'` | everything is kept as it is: spaces, `$` and `\` |
+| `\"`, `\'`, `\ ` | a quote, or a space, that's just a character |
+
+The quotes themselves are taken out, and can be in the middle of an argument: `-DMSG="hello world"` is one argument, `-DMSG=hello world`. `""` is an empty argument. A quote that isn't closed is an error, and the command isn't run.
+```
+echo "two  spaces"           prints: two  spaces
+set GREETING 'Hello, $USER'  the value has $USER in it, as it is
+cc "-DNAME=$NAME" -o x x.c   one argument, even if $NAME has spaces
+```
+Variables are replaced first, and quotes in a variable's value (or a script's `${1}`) are just characters: they don't start or end a quoted part. Other backslashes are left alone, for wildcards' `\x41` and `\\`. Quotes don't stop wildcards (`rm "*.o"` still matches every .o file): use `\x2a` for a `*` in a name.
+
+This applies to built-in commands that take separate arguments, programs, and scripts' arguments. **set** takes the quotes out of its value too, so `set CFLAGS "-O -DX=1"` and `CFLAGS="-O -DX=1"` give `-O -DX=1`. Commands that read the whole line themselves (**eval**, **byteset** and the like, `=`, `!`) see it as typed.
 
 ## FAT filesystems
 As well as ext2, the monitor can use FAT12, FAT16 and FAT32 filesystems (as made by Windows, `mkfs.fat` or a camera), so a Compact Flash card can be written on a PC and read on the board, or the other way round. Everything that works on ext2 works on FAT: reading, writing, creating and deleting files, `mkdir`, `rmdir`, `rm`, `chmod`, `dir`, `showmount`, scripts and running programs. The monitor tries ext2 first, then FAT, so nothing needs saying about which a card holds.
