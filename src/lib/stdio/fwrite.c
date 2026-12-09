@@ -42,15 +42,8 @@ size_t fwrite(const void *ptr, size_t size, size_t nmemb, FILE *stream) {
 
     total = size * nmemb;
 
-    while (done < total) {
-        ssize_t n = write(stream->fd, (void *)(p + done), total - done);
-
-        if (n <= 0) {
-            stream->error = YES;
-            break;
-        }
-
-        done += n;
+    if (_stdio_write(stream, p, total) == (int)total) {
+        done = total;
     }
 
     return done / size;

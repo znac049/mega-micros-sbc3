@@ -37,7 +37,7 @@ int fputc(int c, FILE *stream) {
         return EOF;
     }
 
-    res = write(stream->fd, &ch, 1);
+    res = _stdio_write(stream, &ch, 1);
 
     if (res == 1) {
         return c;

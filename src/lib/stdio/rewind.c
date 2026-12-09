@@ -33,6 +33,7 @@ void rewind(FILE *file) {
         return;
     }
 
+    (void)_stdio_flush(file);
     lseek(file->fd, 0, SEEK_SET);
     file->eof = NO;
     file->has_ungot = NO;

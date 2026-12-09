@@ -1,5 +1,6 @@
 #LIB=stdlib
 LIBOBJECTS=abort.o \
+			assert.o \
 			atexit.o \
 			abs.o \
 			atoi.o \

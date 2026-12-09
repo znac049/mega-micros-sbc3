@@ -1,4 +1,5 @@
-LIBOBJECTS=clearerr.o \
+LIBOBJECTS=buffer.o \
+			clearerr.o \
 			perror.o \
 			scan.o \
 			setbuf.o \

@@ -30,8 +30,22 @@ SOFTWARE.
 extern "C" {
 #endif
 
+// Says which assertion failed, and where, then aborts (stdlib/assert.c)
+void __assert_fail(const char *expr, const char *file, int line, const char *func);
+
 #ifdef __cplusplus
 }
 #endif
 
 #endif // __MEGA_ASSERT_H
+
+/*
+ * assert(e): if e is false, say so and abort. With NDEBUG defined (before
+ * <assert.h>), it does nothing.
+ */
+#undef assert
+#ifdef NDEBUG
+#define assert(e)   ((void)0)
+#else
+#define assert(e)   ((e) ? (void)0 : __assert_fail(#e, __FILE__, __LINE__, __func__))
+#endif

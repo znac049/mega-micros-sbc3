@@ -33,6 +33,11 @@ long ftell(FILE *file) {
         return -1;
     }
 
+    // What's waiting in the buffer goes in the file first
+    if (_stdio_flush(file) != 0) {
+        return -1;
+    }
+
     // A pushed back character hasn't been read yet, as far as the caller knows
     off_t pos = lseek(file->fd, 0, SEEK_CUR);
 

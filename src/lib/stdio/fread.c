@@ -42,6 +42,11 @@ size_t fread(void *ptr, size_t size, size_t nmemb, FILE *stream) {
 
     total = size * nmemb;
 
+    // Anything written but not yet in the file goes first
+    if (_stdio_flush(stream) != 0) {
+        return 0;
+    }
+
     // A character pushed back by ungetc() comes first
     if (stream->has_ungot) {
         p[0] = (char)stream->ungot;

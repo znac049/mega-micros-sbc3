@@ -26,12 +26,12 @@ SOFTWARE.
 #include <stddef.h>
 
 /*
- * Streams aren't buffered here (each read or write goes to the monitor,
- * which buffers files itself), so there's nothing to set up.
+ * Files are written through a buffer of their own (stdio/buffer.c), so a
+ * buffer given here isn't used: these only turn buffering off (_IONBF, or
+ * a NULL buf for setbuf()) or back on. _IOLBF is the same as _IOFBF.
  */
 void setbuf(FILE *stream, char *buf) {
-    (void)stream;
-    (void)buf;
+    (void)setvbuf(stream, buf, (buf == NULL) ? _IONBF : _IOFBF, BUFSIZ);
 }
 
 int setvbuf(FILE *stream, char *buf, int mode, size_t size) {
@@ -41,6 +41,16 @@ int setvbuf(FILE *stream, char *buf, int mode, size_t size) {
     if ((stream == NULL) || ((mode != _IOFBF) && (mode != _IOLBF) && (mode != _IONBF))) {
         return -1;
     }
+
+    if (_stdio_flush(stream) != 0) {
+        return -1;
+    }
+
+#if defined(BAREMETAL)
+    stream->buffered = NO;
+#else
+    stream->buffered = (mode == _IONBF) ? NO : YES;
+#endif
 
     return 0;
 }

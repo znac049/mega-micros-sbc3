@@ -32,5 +32,8 @@ int fileno(FILE *stream) {
         return -1;
     }
 
+    // The caller may use the fd itself: it should have what's been written
+    (void)_stdio_flush(stream);
+
     return stream->fd;
 }

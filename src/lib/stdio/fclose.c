@@ -31,8 +31,14 @@ int fclose(FILE *stream) {
     int res = NOT_OK;
 
     if (stream != NULL && stream->is_open) {
+        int flushed = _stdio_flush(stream);
+
         fflush(stream);
         res = close(stream->fd);
+        if (flushed != 0) {
+            res = EOF;
+        }
+        _stdio_release(stream);
         stream->is_open = NO;
     }
 

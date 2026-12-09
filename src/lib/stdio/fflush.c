@@ -29,14 +29,22 @@ SOFTWARE.
 #include <bios.h>
 
 /*
- * File writes aren't buffered, but console output is: the monitor queues it
- * and sends it under interrupts. Flushing waits until the console (port 0)
- * has sent everything.
+ * Write out what's waiting in the stream's buffer (every stream's, for
+ * NULL). Console output is queued by the monitor and sent under
+ * interrupts, so flushing also waits until the console (port 0) has sent
+ * everything.
  */
 int fflush(FILE *stream) {
-    (void)stream;
+    int res = OK;
+
+    if (stream == NULL) {
+        _stdio_flush_all();
+    }
+    else if (_stdio_flush(stream) != 0) {
+        res = EOF;
+    }
 
     syscall(BIOS_FLUSH, 0, 0, 0);
 
-    return OK;
+    return res;
 }

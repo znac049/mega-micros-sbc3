@@ -41,6 +41,10 @@ int fgetc(FILE *stream) {
         return (int)stream->ungot;
     }
 
+    if (_stdio_flush(stream) != 0) {
+        return EOF;
+    }
+
     res = read(stream->fd, &ch, 1);
     if (res != 1) {
         if (res == 0) {

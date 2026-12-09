@@ -22,6 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <machine.h>
@@ -30,6 +31,9 @@ SOFTWARE.
 
 void exit(int code) {
     _run_exit_handlers();
+
+    // What's waiting in files' buffers goes in them (the monitor closes them)
+    _stdio_flush_all();
 
     syscall(BIOS_EXIT, code, getpid(), 0);
 }

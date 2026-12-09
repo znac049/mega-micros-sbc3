@@ -42,9 +42,21 @@ typedef struct file {
     uint8_t error;          // a read or write failed (ferror)
     uint8_t has_ungot;      // a character was pushed back by ungetc()...
     uint8_t ungot;          // ...and this is it
+    uint8_t buffered;       // writes are collected in buf (files, not the console)
+    uint16_t buf_len;       // how many are waiting there
+    char *buf;              // _STDIO_BUFSIZ bytes from malloc(), when first needed
 } FILE;
 
-// setvbuf() modes (streams aren't buffered, so they're all the same)
+// The write buffer of a file opened with fopen() or fdopen()
+#define _STDIO_BUFSIZ 2048
+
+// Writing through a stream's buffer, and emptying it (stdio/buffer.c)
+int _stdio_write(FILE *stream, const void *data, size_t n);
+int _stdio_flush(FILE *stream);
+void _stdio_flush_all(void);
+void _stdio_release(FILE *stream);
+
+// setvbuf() modes: files are fully buffered or not at all (_IOLBF is _IOFBF)
 #define _IOFBF  0
 #define _IOLBF  1
 #define _IONBF  2

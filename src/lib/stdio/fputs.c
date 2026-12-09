@@ -39,7 +39,7 @@ int fputs(const char *s, FILE *stream) {
     }
 
     nbytes = strlen(s);
-    res = write(stream->fd, (void *)s, nbytes);
+    res = _stdio_write(stream, s, nbytes);
 
     if (nbytes != res)
         return EOF;

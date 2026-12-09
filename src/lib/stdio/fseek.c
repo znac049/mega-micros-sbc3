@@ -34,6 +34,10 @@ int fseek(FILE *file, long offset, int whence) {
         return -1;
     }
 
+    if (_stdio_flush(file) != 0) {
+        return -1;
+    }
+
     if (lseek(file->fd, (off_t)offset, whence) == NOT_OK) {
         return -1;
     }

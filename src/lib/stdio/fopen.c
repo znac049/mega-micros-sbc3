@@ -45,6 +45,21 @@ FILE *stdin = &_stream_table[0];
 FILE *stdout = &_stream_table[1];
 FILE *stderr = &_stream_table[2];
 
+/*
+ * A file is written through a buffer (stdio/buffer.c); the console, or
+ * any terminal, isn't, so what's written to it shows straight away. The
+ * monitor's own streams (BAREMETAL) aren't buffered.
+ */
+static void set_buffering(FILE *stream) {
+	stream->buf = NULL;
+	stream->buf_len = 0;
+#if defined(BAREMETAL)
+	stream->buffered = NO;
+#else
+	stream->buffered = isatty(stream->fd) ? NO : YES;
+#endif
+}
+
 static FILE *find_free_slot(void) {
 	for (int i=0; i<STREAM_TABLE_SIZE; i++) {
 		if (_stream_table[i].is_open == 0)
@@ -110,6 +125,7 @@ FILE *fopen(const char *pathname, const char *mode) {
 	stream->eof = NO;
 	stream->error = NO;
 	stream->has_ungot = NO;
+	set_buffering(stream);
 
 	return stream;
 }
@@ -142,6 +158,7 @@ FILE *fdopen(int fd, const char *mode) {
 	stream->eof = NO;
 	stream->error = NO;
 	stream->has_ungot = NO;
+	set_buffering(stream);
 
 	if (mode[0] == 'a') {
 		lseek(fd, 0, SEEK_END);

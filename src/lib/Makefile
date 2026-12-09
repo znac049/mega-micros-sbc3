@@ -130,11 +130,15 @@ actual_install: build install_headers
 	$(CP_R) $(SCRIPT_DIR)/* $(INSTALL_LIB)
 	$(CP_R) $(CRT0_OBJS) $(INSTALL_LIB)
 
+# C++'s headers, which have no .h
+CXX_HEADERS = new cassert cctype cerrno climits cstdarg cstddef cstdint cstdio \
+              cstdlib cstring ctime limits string
+
 install_headers:
-	rm -f $(INSTALL_INC)/*.h $(INSTALL_INC)/sys/*.h $(INSTALL_INC)/new
+	rm -f $(INSTALL_INC)/*.h $(INSTALL_INC)/sys/*.h $(addprefix $(INSTALL_INC)/,$(CXX_HEADERS))
 	$(MKDIR_P) $(INSTALL_INC)/sys
 	$(CP_R) $(INCDIR)/*.h $(INSTALL_INC)
-	$(CP_R) $(INCDIR)/new $(INSTALL_INC)
+	$(CP_R) $(addprefix $(INCDIR)/,$(CXX_HEADERS)) $(INSTALL_INC)
 	$(CP_R) $(INCDIR)/sys/*.h $(INSTALL_INC)/sys
 	$(CP_R) $(INCLUDES) $(INSTALL_INC)
 
