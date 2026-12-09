@@ -55,6 +55,9 @@ SOFTWARE.
 int spawnv(const char *path, char *const argv[]) {
     int status = -1;
 
+    // It gets this program's environment, as it is now
+    syscall(BIOS_ENVIRON, (int)environ, 0, 0);
+
     if (syscall(BIOS_EXEC, (int)path, (int)argv, (int)&status) == NOT_OK) {
         return -1;
     }

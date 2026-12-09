@@ -33,8 +33,11 @@ The default `CFLAGS` is `-O1`, which cc takes as vbcc's `-O=991`. See
 - Parallel builds (`-j`) run one command at a time.
 - Options must come before targets and macro definitions on the command
   line (`make -k all`, not `make all -k`).
-- `MAKEFLAGS` and macros given on the command line aren't passed to a
-  `$(MAKE)` run from a rule: Mega-DOS programs don't share an environment.
+- Environment variables work as on Unix: they become macros (unless `-e`
+  says otherwise), and `MAKEFLAGS` and macros given on the command line are
+  passed to a `$(MAKE)` run from a rule. As the command line is replaced
+  by the monitor too, a `$NAME` left in a command after make has finished
+  with it (`$$HOME` in a Makefile) is replaced from the environment.
 - File times come from the filesystem: to the second on ext2, to two
   seconds on FAT. A file made within the same second as what it's made
   from counts as up to date.

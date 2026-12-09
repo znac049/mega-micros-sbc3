@@ -24,13 +24,13 @@ SOFTWARE.
 
 #include <string.h>
 
+// Bytes compare as unsigned char, as C says
 int memcmp(const void *s1, const void *s2, size_t n) {
-    char *b1 = (char *)s1;
-    char *b2 = (char *)s2;
+    const unsigned char *b1 = (const unsigned char *)s1;
+    const unsigned char *b2 = (const unsigned char *)s2;
 
-    for (int i=0; i<n; i++) {
+    for (size_t i=0; i<n; i++) {
         if (b1[i] != b2[i]) {
-            // They differ
             return b1[i] - b2[i];
         }
     }

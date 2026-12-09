@@ -39,11 +39,30 @@ void test_main(void) {
     TEST(strcmp("on", "one") < 0);
     TEST(strlen("blargle") == 7);
     TEST(strlen("") == 0);
+    TEST(strcmp("abc", "abc") == 0);
+    TEST(strcmp("abc", "abcd") < 0);
+    TEST(strcmp("abcd", "abc") > 0);
+    TEST(strcmp("\x80", "a") > 0);             // unsigned, as C says
+    TEST(strncmp("-O", "-O=", 3) < 0);         // the first is shorter
+    TEST(strncmp("-O=", "-O", 3) > 0);
+    TEST(strncmp("-O=1", "-O=2", 3) == 0);
+    TEST(strncmp("abc", "abd", 2) == 0);
+    TEST(strncmp("abc", "abd", 3) < 0);
+    TEST(strncmp("ab", "ab", 5) == 0);
+    TEST(strncmp("x", "y", 0) == 0);
+    TEST(memcmp("\x80", "\x01", 1) > 0);
+    TEST(memcmp("abc", "abd", 2) == 0);
 
     SUITE("strings.h");
     TEST(strcasecmp("one", "One") == 0);
     TEST(strcasecmp("one", "two") != 0);
     TEST(strcasecmp("on", "one") < 0);
+    TEST(strcasecmp("ONE", "onE") == 0);
+    TEST(strcasecmp("one", "on") > 0);
+    TEST(strncasecmp("abc", "ABCD", 3) == 0);  // equal as far as they go
+    TEST(strncasecmp("ab", "ABC", 3) < 0);
+    TEST(strncasecmp("abc", "abd", 3) < 0);
+    TEST(strncasecmp("x", "y", 0) == 0);
 
     SUITE("dirent.h");
     TEST(opendir(".")!=NULL);

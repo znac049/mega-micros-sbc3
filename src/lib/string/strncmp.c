@@ -24,18 +24,24 @@ SOFTWARE.
 
 #include <string.h>
 
+/*
+ * Compares at most n characters, stopping at the end of either string:
+ * "-O" and "-O=" differ in their third, so aren't equal for n = 3.
+ * Characters compare as unsigned char, as C says.
+ */
 int strncmp(const char *s1, const char *s2, size_t n) {
-    int i;
-    
-    for (i=0; i<n && s1[i]; i++) {
-        if (s1[i] != s2[i]) {
-            return s1[i] - s2[i];
+    const unsigned char *a = (const unsigned char *)s1;
+    const unsigned char *b = (const unsigned char *)s2;
+
+    for (size_t i=0; i<n; i++) {
+        if (a[i] != b[i]) {
+            return a[i] - b[i];
+        }
+
+        if (a[i] == 0) {
+            break;
         }
     }
-  
-    if ((i<n-1) && s2[i]) {
-        return -1;
-    }  
 
     return 0;
 }

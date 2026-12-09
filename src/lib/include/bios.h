@@ -55,8 +55,9 @@ SOFTWARE.
 #define BIOS_RENAME         29     // rename or move a file or directory
 #define BIOS_EXEC           30     // run another program, and come back
 #define BIOS_SYSTEM         31     // run a command line, as at the prompt
+#define BIOS_ENVIRON        32     // the environment a program was given
 
-#define NUM_BIOS_CALLS	    32
+#define NUM_BIOS_CALLS	    33
 
 
 

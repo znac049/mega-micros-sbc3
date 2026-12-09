@@ -53,6 +53,7 @@ SOFTWARE.
 #include <errno.h>
 
 #include "micromon.h"
+#include "env.h"
 
 #define MAX_SCRIPT_DEPTH    8
 
@@ -112,6 +113,19 @@ static int substitute(const char *line, char *out, int argc, char *argv[], int l
                 n += len;
             }
 
+            p = end;
+            continue;
+        }
+        else if (env_valid_name(p + 2, (size_t)(end - p - 2)) == YES) {
+            // An environment variable: left for handle_command() to replace
+            size_t len = (size_t)(end - p + 1);
+
+            if (n + len >= MAX_LINE) {
+                goto too_long;
+            }
+
+            memcpy(&out[n], p, len);
+            n += len;
             p = end;
             continue;
         }

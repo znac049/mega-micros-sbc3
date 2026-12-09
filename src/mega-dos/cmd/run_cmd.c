@@ -31,6 +31,7 @@ SOFTWARE.
 #include <machine.h>
 
 #include "micromon.h"
+#include "env.h"
 
 /*
  * Load a big-endian m68k ELF executable from a file and run it. The
@@ -84,7 +85,7 @@ void handle_run_command(int argc, char *argv[]) {
         }
         pargv[n] = NULL;
 
-        if (bios_exec(argv[first], pargv, &status) == NOT_OK) {
+        if (exec_program(argv[first], pargv, &status, env_vars()) == NOT_OK) {
             command_failed();
             printk("%s: not run (errno %d)\n", argv[first], errno);
             return;

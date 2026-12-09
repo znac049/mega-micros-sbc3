@@ -38,6 +38,7 @@ SOFTWARE.
 #include "micromon.h"
 #include "acrtc.h"
 #include "expr.h"
+#include "env.h"
 
 
 static void print_help(void);
@@ -81,6 +82,8 @@ static command_t commands[] = {
     {"source",      0, COMMAND, {handle_source_command},    VEC},
     {"ser1",        0, COMMAND, {handle_ser_command},       VEC},
     {"ser2",        0, COMMAND, {handle_ser_command},       VEC},
+    {"set",         0, COMMAND, {handle_set_command},       STR},
+    {"unset",       0, COMMAND, {handle_unset_command},     VEC},
     {"byteset",     6, COMMAND, {handle_setbyte_cmd},   STR},
     {"video",       0, COMMAND, {handle_video_command},     VEC},
     {"wordset",     6, COMMAND, {handle_setword_cmd},   STR},
@@ -186,6 +189,8 @@ static void print_help(void) {
     printk("  rtc (erase) | (time [hh:mm[:ss]]) | (date [yyyy:mm:dd])\n");
     printk("  run [-a <address>|-a any] <file> [<args> ...]\n");
     printk("  ser1|2 baud <baudrate>\n");
+    printk("  set [<name>=<value>]\n");
+    printk("  unset <name> ...\n");
     printk("  wordedit [<address>] [[=] <expr> [, <expr> ...]]\n");
     printk("  quit\n\n");
 }
@@ -219,6 +224,93 @@ static void join_cwd(char *name, const char *pwd, const char *rel) {
         }
     }
     snprintf(name, PATH_MAX, "%.*s/%s", (int)len, pwd, rel);
+}
+
+/*
+ * Is there a file called cmd in dir? Then open it, leaving its full path in
+ * name (PATH_MAX bytes). dir can be relative, or empty for the current
+ * directory.
+ */
+static int try_dir(const char *dir, size_t dir_len, const char *cmd, char *name) {
+    char pwd[PATH_MAX];
+    char rel[PATH_MAX];
+    struct stat sb;
+
+    while ((dir_len > 1) && (dir[dir_len - 1] == '/')) {
+        dir_len--;
+    }
+
+    if ((dir_len > 0) && (dir[0] == '/')) {
+        snprintf(name, PATH_MAX, "%.*s/%s", (int)((dir_len == 1) ? 0 : dir_len), dir, cmd);
+    }
+    else {
+        if (getcwd(pwd, sizeof(pwd)) == NULL) {
+            return NOT_OK;
+        }
+        if ((dir_len == 0) || ((dir_len == 1) && (dir[0] == '.'))) {
+            snprintf(rel, sizeof(rel), "%s", cmd);
+        }
+        else {
+            snprintf(rel, sizeof(rel), "%.*s/%s", (int)dir_len, dir, cmd);
+        }
+        join_cwd(name, pwd, rel);
+    }
+
+    if ((stat(name, &sb) == OK) && S_ISREG(sb.st_mode)) {
+        return open(name, O_RDONLY);
+    }
+
+    return NOT_OK;
+}
+
+/*
+ * Look for cmd in the directories on PATH, separated by ':'. An empty one,
+ * or ".", is the current directory. A '*' as the first part of one means
+ * every mounted disk, in mount order: '/', '*', "/bin" is each disk's bin.
+ * Without a PATH, the default one is used.
+ */
+static int search_path(const char *cmd, char *name) {
+    const char *path = env_get("PATH");
+    const char *p;
+
+    if (path == NULL) {
+        path = DEFAULT_PATH;
+    }
+
+    p = path;
+    for (;;) {
+        size_t len = strcspn(p, ":");
+        int fd = NOT_OK;
+
+        if ((len >= 2) && (p[0] == '/') && (p[1] == '*') && ((len == 2) || (p[2] == '/'))) {
+            for (int i=0; (i<MAX_MOUNTS) && (fd == NOT_OK); i++) {
+                vmp_t *mp = vfs_get_mount(i);
+                char dir[PATH_MAX];
+
+                if ((mp != NULL) && (mp->mounted == YES)) {
+                    int dlen = snprintf(dir, sizeof(dir), "/%s%.*s", mp->name, (int)(len - 2), p + 2);
+
+                    if ((dlen > 0) && (dlen < (int)sizeof(dir))) {
+                        fd = try_dir(dir, (size_t)dlen, cmd, name);
+                    }
+                }
+            }
+        }
+        else {
+            fd = try_dir(p, len, cmd, name);
+        }
+
+        if (fd != NOT_OK) {
+            return fd;
+        }
+
+        if (p[len] == EOS) {
+            break;
+        }
+        p += len + 1;
+    }
+
+    return NOT_OK;
 }
 
 /*
@@ -256,43 +348,10 @@ int find_command_on_disk(char *cmdline, char *name) {
     }
 
     /*
-     * Keep is simple, so look 
-     * - in the current directory
-     * - in /bin on every mountpoint, in mount
-     *   table order
+     * Look in each directory on PATH (in the environment of whatever is
+     * running the command), in turn
      */
-
-    if (getcwd(pwd, sizeof(pwd)) != NULL) {
-        join_cwd(name, pwd, argv[0]);
-
-        if (stat(name, &sb) == OK) {
-            // Something found. Check it's a file
-            if (S_ISREG(sb.st_mode)) {
-                int fd = open(name, O_RDONLY);
-
-                return fd;
-            }
-        }
-    }
-
-    for (int i=0; i<MAX_MOUNTS; i++) {
-        vmp_t *mp = vfs_get_mount(i);
-
-        if ((mp != NULL) && (mp->mounted == YES)) {
-            snprintf(name, PATH_MAX, "/%s/bin/%s", mp->name, argv[0]);
-
-            if (stat(name, &sb) == OK) {
-                // Something found. Check it's a file
-                if (S_ISREG(sb.st_mode)) {
-                    int fd = open(name, O_RDONLY);
-
-                    return fd;
-                }
-            }
-        }
-    }
-
-    return NOT_OK;
+    return search_path(argv[0], name);
 }
 
 /*
@@ -364,7 +423,7 @@ static void run_script(const char *path, char *cmdline) {
 }
 
 // Run one command line: a built-in command, or a program found on disk
-void handle_command(char *cmdline) {
+static void run_command(char *cmdline) {
     command_t *cmd;
     char cmdstr[MAX_LINE];
     char *cp;
@@ -421,7 +480,7 @@ void handle_command(char *cmdline) {
                     pargv[0] = path;
                     pargv[argc] = NULL;
 
-                    if (bios_exec(path, pargv, &status) == NOT_OK) {
+                    if (exec_program(path, pargv, &status, env_vars()) == NOT_OK) {
                         command_failed();
                         printk("%s: not run (errno %d)\n", path, errno);
                         return;
@@ -483,7 +542,6 @@ void handle_command(char *cmdline) {
                 break;
 
             case STR:
-                printk("Passing command line: '%s'\n", cmdline);
                 cmd->handler(cmdline);
                 break;
             
@@ -508,11 +566,48 @@ void handle_command(char *cmdline) {
     }
 }
 
+/*
+ * Run one command line, typed or from a script or a program's system():
+ * its variables ($NAME, ${NAME}) are replaced first, then it's run, or, if
+ * it's "NAME=value", a variable set.
+ */
+void handle_command(char *cmdline) {
+    int last_status = command_status;
+    char *line;
+    char *s;
+
+    command_status = OK;
+
+    // From the heap: the monitor's stack is small, and scripts nest
+    line = malloc(MAX_LINE);
+    if (line == NULL) {
+        command_failed();
+        printk("out of memory\n");
+        return;
+    }
+
+    if (env_expand(cmdline, line, MAX_LINE, last_status) != OK) {
+        command_failed();
+        free(line);
+        return;
+    }
+
+    for (s = line; *s == ' '; s++) {
+    }
+
+    if (env_assignment(s) == NO) {
+        run_command(line);
+    }
+
+    free(line);
+}
+
 void main(void) {
     char cmdline[MAX_LINE];
     char cwd[PATH_MAX];
 
     setup();
+    env_init();
 
     printk("Ready.\n");
 

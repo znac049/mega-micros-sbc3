@@ -24,18 +24,18 @@ SOFTWARE.
 
 #include <string.h>
 
+/*
+ * Characters compare as unsigned char, as C says, so one at $80 or above
+ * comes after the ASCII ones.
+ */
 int strcmp(const char *s1, const char *s2) {
-    int i;
-    
-    for (i=0; s1[i]; i++) {
-        if (s1[i] != s2[i]) {
-            return s1[i] - s2[i];
-        }
-    }
-  
-    if (s2[i]) {
-        return -1;
-    }  
+    const unsigned char *a = (const unsigned char *)s1;
+    const unsigned char *b = (const unsigned char *)s2;
 
-    return 0;
+    while ((*a != 0) && (*a == *b)) {
+        a++;
+        b++;
+    }
+
+    return *a - *b;
 }

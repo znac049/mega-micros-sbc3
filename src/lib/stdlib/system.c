@@ -30,6 +30,9 @@ SOFTWARE.
  * a script, or a program (which, like spawnv()'s, must be relocatable).
  * Leading white space is skipped and tabs count as spaces.
  *
+ * The command, and any program it runs, gets this program's environment
+ * (environ); a variable it sets (set NAME=value) is forgotten afterwards.
+ *
  * Returns the command's status: 0 if it worked, a program's exit status,
  * or non-zero if it failed. system(NULL) returns 1: commands can be run.
  */
@@ -44,6 +47,9 @@ int system(const char *command) {
     if (command == NULL) {
         return 1;
     }
+
+    // The command sees this program's environment, as it is now
+    syscall(BIOS_ENVIRON, (int)environ, 0, 0);
 
     return syscall(BIOS_SYSTEM, (int)command, 0, 0);
 }

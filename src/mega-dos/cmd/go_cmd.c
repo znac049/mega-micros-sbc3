@@ -37,6 +37,7 @@ SOFTWARE.
 
 #include "micromon.h"
 #include "expr.h"
+#include "env.h"
 
 // Where 'go' starts a program: _PROGRAM_BASE (memory.ld), until one is loaded
 extern char _PROGRAM_BASE[];
@@ -52,6 +53,13 @@ pid_t current_program_pid = PROGRAM_PID;
 
 // How many programs deep we are: 0 for the one run from the prompt
 static int exec_depth;
+
+/*
+ * The running program's environment: the one it was given, or its own
+ * (from setenv()), once it says so with BIOS_ENVIRON. The programs and
+ * commands it runs get this one.
+ */
+static char **program_env;
 
 /*
  * Programs all say they're PROGRAM_PID (getpid()): which one is that
@@ -159,6 +167,7 @@ int go_run(int argc, char *argv[]) {
     }
     args[argc] = NULL;
 
+    program_env = env_vars();
     res = do_the_business(go_address, argc, args);
 
     // Close anything the program left open, so its writes are flushed
@@ -173,10 +182,10 @@ int go_run(int argc, char *argv[]) {
 /*
  * BIOS_EXEC: load a program and run it, from inside the running one, which
  * carries on when it ends. path is a file, or (with no '/' in it) a name
- * looked for as the prompt does: in the current directory, then /bin on
- * each mount. argv is its arguments, ending in NULL (NULL gives it just
- * its path). *status is set to its exit status. Returns OK, or NOT_OK
- * (errno set) if it couldn't be run.
+ * looked for on PATH, as the prompt does. argv is its arguments, ending in
+ * NULL (NULL gives it just its path). *status is set to its exit status.
+ * Returns OK, or NOT_OK (errno set) if it couldn't be run. It gets the
+ * caller's environment (see BIOS_ENVIRON).
  *
  * The program goes wherever there's room (the caller is probably where it
  * was linked), so it has to be relocatable. It has its own heap owner and
@@ -185,6 +194,23 @@ int go_run(int argc, char *argv[]) {
  * caller too, as the BIOS call returns.
  */
 int bios_exec(const char *path, char *const argv[], int *status) {
+    int res;
+    env_t tmp;
+    env_t *was;
+
+    // PATH, for finding it, is the caller's too
+    was = env_enter(&tmp, program_env);
+    res = exec_program(path, argv, status, program_env);
+    env_leave(&tmp, was);
+
+    return res;
+}
+
+/*
+ * Run a program, as BIOS_EXEC does, with the environment envp: for the
+ * monitor's own commands, run for a program's system()
+ */
+int exec_program(const char *path, char *const argv[], int *status, char **envp) {
     char name[PATH_MAX];
     char found[PATH_MAX];
     char *default_argv[2];
@@ -194,6 +220,7 @@ int bios_exec(const char *path, char *const argv[], int *status) {
     uint32_t saved_stack_size = program_stack_size;
     int saved_exit_code = program_exit_code;
     pid_t saved_pid = current_program_pid;
+    char **saved_program_env = program_env;
     uint32_t files;
     uint32_t entry;
     int depth = exec_depth + 1;
@@ -254,6 +281,7 @@ int bios_exec(const char *path, char *const argv[], int *status) {
     memcpy(saved_env, go_env, sizeof(jmp_buf));
     exec_depth = depth;
     current_program_pid = EXEC_PID(depth);
+    program_env = envp;
 
     code = do_the_business(entry, argc, (char **)argv);
 
@@ -265,6 +293,7 @@ int bios_exec(const char *path, char *const argv[], int *status) {
     memcpy(go_env, saved_env, sizeof(jmp_buf));
     exec_depth = depth - 1;
     current_program_pid = saved_pid;
+    program_env = saved_program_env;
     program_stack_size = saved_stack_size;
     program_exit_code = saved_exit_code;
     program_traps = saved_traps;
@@ -286,6 +315,8 @@ int bios_system(const char *command) {
     char line[MAX_LINE];
     char *s;
     size_t len;
+    env_t tmp;
+    env_t *was;
 
     if (command == NULL) {
         return 0;
@@ -317,11 +348,30 @@ int bios_system(const char *command) {
         return 0;
     }
 
+    // The command sees the program's environment, and any change it makes
+    // (set) is forgotten after
+    was = env_enter(&tmp, program_env);
     handle_command(line);
+    env_leave(&tmp, was);
     errno = 0;
 
     // A failed command is NOT_OK (-1), which system() keeps for "couldn't run"
     return (command_status == NOT_OK) ? 1 : command_status;
+}
+
+/*
+ * BIOS_ENVIRON: the running program's environment ("NAME=value" strings,
+ * ending in NULL): the one it was given when it started. A program that
+ * changes its own passes it here (vars not NULL) before it runs another
+ * program or a command, which then get that one. Returns the program's
+ * environment, as it now is.
+ */
+uint32_t bios_environ(char **vars) {
+    if (vars != NULL) {
+        program_env = vars;
+    }
+
+    return (uint32_t)program_env;
 }
 
 void handle_go_command(int argc, char *argv[]) {

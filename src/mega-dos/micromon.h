@@ -294,6 +294,8 @@ int break_abort_after_trap(void);
 extern pid_t current_program_pid;
 pid_t program_pid(pid_t pid);
 int bios_exec(const char *path, char *const argv[], int *status);
+int exec_program(const char *path, char *const argv[], int *status, char **envp);
+uint32_t bios_environ(char **vars);
 int bios_system(const char *command);
 int find_command_on_disk(char *cmdline, char *name);
 extern jmp_buf go_env;

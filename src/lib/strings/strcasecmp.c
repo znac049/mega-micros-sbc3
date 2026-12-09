@@ -25,18 +25,15 @@ SOFTWARE.
 #include <string.h>
 #include <ctype.h>
 
+// As strcmp(), ignoring case
 int strcasecmp(const char *s1, const char *s2) {
-    int i;
-    
-    for (i=0; s1[i]; i++) {
-        if (tolower(s1[i]) != tolower(s2[i])) {
-            return tolower(s1[i]) - tolower(s2[i]);
-        }
-    }
-  
-    if (s2[i]) {
-        return -1;
-    }  
+    const unsigned char *a = (const unsigned char *)s1;
+    const unsigned char *b = (const unsigned char *)s2;
 
-    return 0;
+    while ((*a != 0) && (tolower(*a) == tolower(*b))) {
+        a++;
+        b++;
+    }
+
+    return tolower(*a) - tolower(*b);
 }

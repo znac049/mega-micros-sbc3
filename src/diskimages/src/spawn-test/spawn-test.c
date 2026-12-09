@@ -32,6 +32,10 @@ SOFTWARE.
  *                           doesn't free, then exits with 40 + n
  *   spawn-test deep <n>     (run by the tests) runs copies until the
  *                           BIOS says no; exits with how deep it got
+ *   spawn-test env <name> [<value>]
+ *                           (run by the tests) exits 0 if the variable
+ *                           has that value (or, with no value, isn't set),
+ *                           after setting one of its own, CHILD_ONLY
  */
 
 #include <stdio.h>
@@ -82,6 +86,63 @@ static int deep(const char *self, int depth) {
     return st;
 }
 
+// Is the variable as it should be (want NULL: not set)? Exits 0 if so
+static int env_child(const char *name, const char *want) {
+    const char *got = getenv(name);
+    int ok = (want == NULL) ? (got == NULL) : ((got != NULL) && (strcmp(got, want) == 0));
+
+    if (!ok) {
+        printf("    env child: %s is %s%s%s, not %s%s%s\n", name,
+               got ? "\"" : "", got ? got : "unset", got ? "\"" : "",
+               want ? "\"" : "", want ? want : "unset", want ? "\"" : "");
+    }
+
+    setenv("CHILD_ONLY", "1", 1);   // shouldn't reach the parent
+    return ok ? 0 : 1;
+}
+
+static void env_tests(const char *self) {
+    char cmd[300];
+    const char *path = getenv("PATH");
+    char *saved_path = NULL;
+    int st;
+
+    printf("Environment:\n");
+    check(path != NULL, "PATH comes from the monitor");
+    if (path != NULL) {
+        printf("    PATH=%s\n", path);
+        saved_path = strdup(path);
+    }
+
+    setenv("SPAWN_TEST", "hello there", 1);
+    st = spawnl(self, self, "env", "SPAWN_TEST", "hello there", (char *)NULL);
+    check(st == 0, "a child gets a variable set with setenv()");
+    check(getenv("CHILD_ONLY") == NULL, "a variable the child set doesn't come back");
+
+    snprintf(cmd, sizeof(cmd), "%s env SPAWN_TEST $SPAWN_TEST", self);
+    st = system(cmd);
+    check(st == 0, "system() replaces $SPAWN_TEST, and its program gets it too");
+
+    st = system("set SYS_ONLY=1");
+    check(st == 0, "system() can run set");
+    check(getenv("SYS_ONLY") == NULL, "...which doesn't change this program's variables");
+    st = spawnl(self, self, "env", "SYS_ONLY", (char *)NULL);
+    check(st == 0, "...nor the next program's");
+
+    unsetenv("SPAWN_TEST");
+    st = spawnl(self, self, "env", "SPAWN_TEST", (char *)NULL);
+    check(st == 0, "unsetenv() takes it away from children too");
+
+    setenv("PATH", "/no/such/dir", 1);
+    snprintf(cmd, sizeof(cmd), "%s", strrchr(self, '/') ? strrchr(self, '/') + 1 : self);
+    st = spawnl(cmd, cmd, "env", "X", (char *)NULL);
+    check((st == -1) && (errno == ENOENT), "a program is looked for on this program's PATH");
+    if (saved_path != NULL) {
+        setenv("PATH", saved_path, 1);
+        free(saved_path);
+    }
+}
+
 int main(int argc, char *argv[]) {
     const char *self = argv[0];
     char *mine;
@@ -92,6 +153,18 @@ int main(int argc, char *argv[]) {
     }
     if ((argc == 3) && (strcmp(argv[1], "deep") == 0)) {
         return deep(self, atoi(argv[2]));
+    }
+    if ((argc >= 3) && (strcmp(argv[1], "env") == 0)) {
+        // A value with spaces comes in pieces from system()'s command line
+        char value[200] = "";
+
+        for (int i = 3; i < argc; i++) {
+            if (i > 3) {
+                strncat(value, " ", sizeof(value) - strlen(value) - 1);
+            }
+            strncat(value, argv[i], sizeof(value) - strlen(value) - 1);
+        }
+        return env_child(argv[2], (argc > 3) ? value : NULL);
     }
 
     printf("spawn-test: %s, running at $%08lx\n", self, (unsigned long)(uintptr_t)&main);
@@ -140,6 +213,8 @@ int main(int argc, char *argv[]) {
         st = system(cmd);
     }
     check(st == 43, "system() runs a program and returns its status (43)");
+
+    env_tests(self);
 
     free(mine);
 

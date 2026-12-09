@@ -25,18 +25,23 @@ SOFTWARE.
 #include <string.h>
 #include <ctype.h>
 
+// As strncmp(), ignoring case
 int strncasecmp(const char *s1, const char *s2, size_t len) {
-    int i;
-    
-    for (i=0; s1[i] && i<len; i++) {
-        if (tolower(s1[i]) != tolower(s2[i])) {
-            return tolower(s1[i]) - tolower(s2[i]);
+    const unsigned char *a = (const unsigned char *)s1;
+    const unsigned char *b = (const unsigned char *)s2;
+
+    for (size_t i=0; i<len; i++) {
+        int ca = tolower(a[i]);
+        int cb = tolower(b[i]);
+
+        if (ca != cb) {
+            return ca - cb;
+        }
+
+        if (ca == 0) {
+            break;
         }
     }
-  
-    if (s2[i]) {
-        return -1;
-    }  
 
     return 0;
 }

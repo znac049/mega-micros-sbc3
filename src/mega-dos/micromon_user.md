@@ -341,7 +341,7 @@ Before a line runs, these are replaced in it:
 | `${*}` | all the arguments, separated by spaces |
 | `${?}` | the status of the last command: 0 if it worked |
 
-Only `${...}` is replaced, so `$` on its own still starts a hex number (`db $40000`). An unknown name, such as `${foo}`, is an error, and the line isn't run.
+Then, as for any command, environment variables (`$NAME`, `${NAME}`) are replaced: see [Environment variables](#environment-variables). Anything else in `${...}`, such as `${1x}`, is an error, and the line isn't run.
 
 Options:
 - **-e** stops the script at the first command that fails. Without it, the script carries on.
@@ -356,7 +356,7 @@ vlink -b elf32m68k -T/cf0/lib/program.ld -L/cf0/lib -o ${1} /cf0/lib/crt0.o ${1}
 ```
 `source -e build.scr hello` assembles and links hello.s, and stops if vasm fails.
 
-A script whose first line starts with **#!** can also be run by name, like a program: it's looked for in the current directory, then in **/bin** on each mount. `build hello` runs `source <path of build> hello`. Options for **source** can follow the **#!**, with or without the word **source**:
+A script whose first line starts with **#!** can also be run by name, like a program: it's looked for on **PATH**. `build hello` runs `source <path of build> hello`. Options for **source** can follow the **#!**, with or without the word **source**:
 ```
 #!source -e
 # build: assemble and link ${1}.s
@@ -369,6 +369,29 @@ A **#!** line with anything else on it, such as `#!/bin/sh`, is refused, so a sc
 ```
 ```
 
+### set - set or list environment variables
+#### Synopsis
+```
+set
+set <name>=<value>
+set <name> <value>
+<name>=<value>
+```
+#### Details
+With no arguments, lists the environment variables, in name order. Otherwise sets **_<name>_** to **_<value>_**, which is the rest of the line: it can have spaces in it, or be empty. A line that's just **_<name>_=_<value>_** does the same. Names are letters, digits and **_**, not starting with a digit. See [Environment variables](#environment-variables).
+```
+set HOME /cf0a
+PATH=$PATH:$HOME/games
+```
+
+### unset - remove environment variables
+#### Synopsis
+```
+unset <name> ...
+```
+#### Details
+Removes each variable. One that isn't set is ignored.
+
 ### video - the ACRTC-3 video card
 #### Synopsis
 ```
@@ -380,6 +403,31 @@ video console on|off
 With no arguments, measures the card's line and frame rates. **init** sets the card up again (and its console, if it's showing it). **console** shows the console on the screen, or stops: at startup, the card's ACRTC MODE jumper decides (open: the console is shown; shorted: graphics only, with a test picture).
 
 The console on the screen is 80 columns by 30 lines of 8 x 16 characters (MegaMono, from IBM Plex Mono), in the 16 CGA colours. It shows everything written to the console port as well; input still comes from the serial port. It understands the usual ANSI (VT100) escape sequences: cursor movement and positioning (`ESC [ A B C D E F G H d f`), erasing (`J`, `K`, `X`), inserting and deleting lines and characters (`L`, `M`, `@`, `P`), colours and attributes (`m`: bold, reverse, the 8 colours and their bright versions as foreground and background), saving and restoring the cursor (`s`, `u`, `ESC 7`, `ESC 8`), showing and hiding it (`ESC [ ?25h` / `l`), `ESC D`, `ESC E`, `ESC M` and `ESC c`. Others are ignored: the terminal on the serial port answers any questions, such as the cursor position report.
+
+## Environment variables
+The monitor keeps a set of environment variables, **_<name>_=_<value>_**, set with **set** (or a line **_<name>_=_<value>_**) and removed with **unset**. Programs get them, through `getenv()` and `environ`, as on Unix.
+
+### In command lines
+Before any command line runs (typed, from a script, or from a program's `system()`), its variables are replaced by their values:
+
+| | |
+|---|---|
+| `$NAME` | the variable's value: nothing if it isn't set |
+| `${NAME}` | the same, for a name followed by letters or digits (`${HOME}src`) |
+| `$?` or `${?}` | the status of the last command: 0 if it worked |
+| `\$` | a `$` that isn't replaced |
+
+`$` also starts a hex number, so `$NAME` is only a variable if **NAME** isn't all hex digits: `$PATH` and `$HOME` are variables, but `$AA0000`, `$C0DE` and `$CC` are numbers, as before. Use `${CC}` for a variable whose name could be a number. A value with spaces in it becomes more than one argument, as nothing is quoted. This happens for every command, built in or not: `cd $HOME`, `copy $SRC/*.c .`, `echo $PATH`.
+
+### PATH
+A command that isn't built in, and has no `/` in it, is looked for in each directory on **PATH** in turn, separated by `:`. An empty one, or `.`, is the current directory. One whose first part is `*` stands for every mounted disk, in mount order, so `/*/bin` is the **bin** directory on each, including cards put in later. PATH starts as:
+```
+PATH=/*/bin:.
+```
+which is the bin directory on every disk, then the current directory. To run only what's on the ROM disk and the first card, say, `set PATH /rom0/bin:/cf0a/bin`. Without a PATH, that starting one is used. Scripts that are run by name, and programs run by others (`spawnv()`, `system()`), are found the same way.
+
+### Programs
+A program starts with a copy of the variables of whatever ran it: the monitor's, or the program that ran it with `spawnv()` or `system()`. Changes it makes (`setenv()`, `unsetenv()`, `putenv()`) are its own: the programs and commands it runs get them, but the monitor, and the program that ran it, don't. So `make` passes **MAKEFLAGS** to the makes it runs. Likewise, a **set** run with `system()` only lasts until `system()` returns.
 
 ## FAT filesystems
 As well as ext2, the monitor can use FAT12, FAT16 and FAT32 filesystems (as made by Windows, `mkfs.fat` or a camera), so a Compact Flash card can be written on a PC and read on the board, or the other way round. Everything that works on ext2 works on FAT: reading, writing, creating and deleting files, `mkdir`, `rmdir`, `rm`, `chmod`, `dir`, `showmount`, scripts and running programs. The monitor tries ext2 first, then FAT, so nothing needs saying about which a card holds.
@@ -483,6 +531,7 @@ Most calls return 0 (`OK`) when they work and -1 (`NOT_OK`) when they fail. Call
 | 29 | BIOS_RENAME | from, to | OK |
 | 30 | BIOS_EXEC | path, argv, status | OK |
 | 31 | BIOS_SYSTEM | command | its status |
+| 32 | BIOS_ENVIRON | vars | the environment |
 
 #### 0: BIOS_PUTCHAR - send a character
 `int putchar(int port, int c)`
@@ -677,14 +726,21 @@ Renames **from** to **to**, which must be on the same filesystem (EXDEV otherwis
 #### 30: BIOS_EXEC - run another program, and come back
 `int spawnv(const char *path, char *const argv[])`, `int spawnl(const char *path, const char *arg0, ..., NULL)` (`<unistd.h>`)
 
-Loads a program and runs it; when it ends, the program that asked carries on, and gets its exit status. **path** is the program's file, or, with no `/` in it, a name looked for as the prompt does: in the current directory, then `/bin` on each mount. **argv** is its arguments, ending with NULL (NULL on its own gives it just its path). The call itself takes a third parameter, where the status goes, and returns OK; `spawnv()` returns the status, or -1 if the program couldn't be run, with errno set: ENOENT (not found), ENOEXEC (not a program, or one that can't be moved), ENOMEM (no room), EAGAIN (nested too deeply: 8 programs below the one run from the prompt). errno is 0 when a program has run.
+Loads a program and runs it; when it ends, the program that asked carries on, and gets its exit status. **path** is the program's file, or, with no `/` in it, a name looked for on the caller's **PATH**, as the prompt does. **argv** is its arguments, ending with NULL (NULL on its own gives it just its path). The call itself takes a third parameter, where the status goes, and returns OK; `spawnv()` returns the status, or -1 if the program couldn't be run, with errno set: ENOENT (not found), ENOEXEC (not a program, or one that can't be moved), ENOMEM (no room), EAGAIN (nested too deeply: 8 programs below the one run from the prompt). errno is 0 when a program has run.
 
-The program that asked is still in memory, usually where programs are linked, so the new one goes wherever there's room: it must be relocatable (see **run**). It gets its own stack, its memory (and anything it mallocs) is freed when it ends, and any files it leaves open are closed; the caller's are left as they were. A break stops it, and the program that ran it too, and so on up to the prompt.
+It gets the caller's environment variables (see BIOS_ENVIRON). The program that asked is still in memory, usually where programs are linked, so the new one goes wherever there's room: it must be relocatable (see **run**). It gets its own stack, its memory (and anything it mallocs) is freed when it ends, and any files it leaves open are closed; the caller's are left as they were. A break stops it, and the program that ran it too, and so on up to the prompt.
 
 #### 31: BIOS_SYSTEM - run a command line, and come back
 `int system(const char *command)` (`<stdlib.h>`)
 
-Runs **command** as though it had been typed at the prompt: a built-in command, a script or a program (run as BIOS_EXEC runs one, so it must be relocatable), and the program that asked carries on afterwards. Leading spaces and tabs are skipped, and tabs count as spaces. Returns the command's status: 0 if it worked, a program's exit status, or non-zero if it failed; `system(NULL)` returns 1. **go** can't be used this way (it would replace the program that asked), and **run** runs its program as BIOS_EXEC does.
+Runs **command** as though it had been typed at the prompt: a built-in command, a script or a program (run as BIOS_EXEC runs one, so it must be relocatable), and the program that asked carries on afterwards. Leading spaces and tabs are skipped, and tabs count as spaces. Returns the command's status: 0 if it worked, a program's exit status, or non-zero if it failed; `system(NULL)` returns 1. **go** can't be used this way (it would replace the program that asked), and **run** runs its program as BIOS_EXEC does. The command sees the caller's environment variables, for `$NAME` and the programs it runs; a **set** in it is forgotten when it returns.
+
+#### 32: BIOS_ENVIRON - a program's environment variables
+`extern char **environ`, `char *getenv(const char *name)`, `int setenv(const char *name, const char *value, int overwrite)`, `int unsetenv(const char *name)`, `int putenv(char *string)` (`<stdlib.h>`, `<unistd.h>`)
+
+With **vars** NULL, returns the environment the program was given when it started: **_<name>_=_<value>_** strings, ending with NULL. They belong to the monitor, so mustn't be changed. The C library calls this before `main()` to set `environ`, and copies it before the first change.
+
+With **vars** not NULL, tells the monitor that this is now the program's environment, which programs and commands it runs next will get (BIOS_EXEC, BIOS_SYSTEM). `spawnv()` and `system()` do this first, with `environ`.
 
 ## Installing the monitor
 
