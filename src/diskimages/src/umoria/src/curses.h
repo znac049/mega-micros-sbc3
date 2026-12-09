@@ -7,7 +7,10 @@
 
 // clang-format off
 
-#ifdef _WIN32
+#if defined(__MEGA_DOS__)
+  // Mega-DOS's own curses (src/curses)
+  #include <curses.h>
+#elif defined(_WIN32)
   // this is defined in Windows and also in ncurses
   #undef KEY_EVENT
   #ifdef _MSVC_LANG

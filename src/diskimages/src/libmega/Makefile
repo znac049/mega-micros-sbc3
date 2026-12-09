@@ -45,7 +45,11 @@ endif
 		$(STRIP) -g -o $$tree/lib/libmega.a $(BUILT_LIB)/libmega.a && \
 		cp $(BUILT_LIB)/crt0.o $$tree/lib/ && \
 		cp $(LIBGCC) $$tree/lib/libgcc.a && \
-		cp $(BUILT_LIB)/vlink.ld $$tree/lib/program.ld || exit 1; \
+		cp $(BUILT_LIB)/vlink.ld $$tree/lib/program.ld && \
+		if [ -f $(BUILT_LIB)/libcurses.a ]; then \
+			echo "  libcurses -> $$disk/lib"; \
+			$(STRIP) -g -o $$tree/lib/libcurses.a $(BUILT_LIB)/libcurses.a; \
+		fi || exit 1; \
 	done
 
 clean:

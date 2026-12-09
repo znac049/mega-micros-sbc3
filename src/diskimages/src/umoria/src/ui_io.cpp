@@ -93,7 +93,12 @@ ssize_t terminalBellSound() {
 
     // The player can turn off beeps if they find them annoying.
     if (config::options::error_beep_sound) {
+#ifdef __MEGA_DOS__
+        (void) beep();
+        return 1;
+#else
         return write(1, "\007", 1);
+#endif
     }
 
     return 0;
@@ -521,7 +526,14 @@ void waitForContinueKey(int line_number) {
 // a certain point, sleep for a second. There would need to be a way of resetting
 // the count, with a call made for commands like run or rest.
 bool checkForNonBlockingKeyPress(int microseconds) {
-#ifdef _WIN32
+#if defined(__MEGA_DOS__)
+    // Wait up to that long for a key (which is read, as select() then getch() does)
+    timeout(microseconds / 1000);
+    int result = getch();
+    timeout(-1);
+
+    return result != ERR;
+#elif defined(_WIN32)
     (void) microseconds;
 
     // Ugly non-blocking read...Ugh! -MRC-
@@ -560,7 +572,17 @@ void getDefaultPlayerName(char *buffer) {
     // Gotta have some name
     const char *default_name = "X";
 
-#ifdef _WIN32
+#if defined(__MEGA_DOS__)
+    // There are no users: $USER, if it's set
+    const char *user = getenv("USER");
+
+    if ((user != nullptr) && (user[0] != 0)) {
+        (void) strncpy(buffer, user, PLAYER_NAME_SIZE - 1);
+        buffer[PLAYER_NAME_SIZE - 1] = 0;
+    } else {
+        (void) strcpy(buffer, default_name);
+    }
+#elif defined(_WIN32)
     unsigned long bufCharCount = PLAYER_NAME_SIZE;
 
     if (!GetUserName(buffer, &bufCharCount)) {
@@ -584,7 +606,7 @@ void getDefaultPlayerName(char *buffer) {
 #endif
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__MEGA_DOS__)
 // On unix based systems we should expand `~` to the users home path,
 // otherwise on Windows we can ignore all of this. -MRC-
 
@@ -656,7 +678,7 @@ bool tilde(const char *file, char *expanded) {
 // Check user permissions on Unix based systems,
 // or if on Windows just return. -MRC-
 bool checkFilePermissions() {
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__MEGA_DOS__)
     if (0 != setuid(getuid())) {
         perror("Can't set permissions correctly!  Setuid call failed.\n");
         return false;

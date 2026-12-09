@@ -7,7 +7,9 @@
 
 #include "headers.h"
 
+#ifndef __MEGA_DOS__
 #include <sstream>
+#endif
 
 // lets anyone enter wizard mode after a disclaimer... -JEW-
 bool enterWizardMode() {
@@ -353,10 +355,10 @@ void wizardCharacterAdjustment() {
 
 // Request user input to get the array index of the `game_objects[]`
 static bool wizardRequestObjectId(int &id, const std::string &label, int start_id, int end_id) {
-    std::ostringstream id_str;
-    id_str << start_id << "-" << end_id;
+    char id_str[32];
+    (void) snprintf(id_str, sizeof(id_str), "%d-%d", start_id, end_id);
 
-    std::string msg = label + " ID (" + id_str.str() + "): ";
+    std::string msg = label + " ID (" + id_str + "): ";
     putStringClearToEOL(msg, Coord_t{0, 0});
 
     vtype_t input = {0};
@@ -370,7 +372,7 @@ static bool wizardRequestObjectId(int &id, const std::string &label, int start_i
     }
 
     if (given_id < start_id || given_id > end_id) {
-        putStringClearToEOL("Invalid ID. Must be " + id_str.str(), Coord_t{0, 0});
+        putStringClearToEOL(std::string("Invalid ID. Must be ") + id_str, Coord_t{0, 0});
         return false;
     }
     id = given_id;

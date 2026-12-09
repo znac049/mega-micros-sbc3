@@ -2,6 +2,8 @@
 
 # CMake
 Makefile
+# ...but not Mega-DOS's own build (see MEGA-DOS.md)
+!/Makefile
 CMakeCache.txt
 CMakeFiles
 CMakeScripts

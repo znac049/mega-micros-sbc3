@@ -10,6 +10,40 @@
 
 static bool parseGameSeed(const char *argv, uint32_t &seed);
 
+#ifdef __MEGA_DOS__
+/*
+ * Go to the directory with the game's files (data/, scores.dat, and saved
+ * games): $UMORIA_DIR, or games/umoria on the disk the program is on, as
+ * <disk>/bin/umoria uses <disk>/games/umoria.
+ */
+static bool megaDosDataDirectory(const char *argv0) {
+    char dir[256];
+    const char *env = getenv("UMORIA_DIR");
+
+    if ((env != nullptr) && (env[0] != 0)) {
+        (void) snprintf(dir, sizeof(dir), "%s", env);
+    } else {
+        const char *slash = (argv0 != nullptr) ? strrchr(argv0, '/') : nullptr;
+        size_t len = (slash != nullptr) ? (size_t) (slash - argv0) : 0;
+
+        // Back from <disk>/bin to <disk>
+        while ((len > 0) && (argv0[len - 1] != '/')) {
+            len--;
+        }
+        if (len > 0) {
+            len--;
+        }
+        (void) snprintf(dir, sizeof(dir), "%.*s/games/umoria", (int) len, (argv0 != nullptr) ? argv0 : "");
+    }
+
+    if (chdir(dir) != 0) {
+        fprintf(stderr, "umoria: can't find its files in %s (set UMORIA_DIR to where they are)\n", dir);
+        return false;
+    }
+    return true;
+}
+#endif
+
 static const char *usage_instructions = R"(
 Usage:
     umoria [OPTIONS] SAVEGAME
@@ -34,8 +68,18 @@ int main(int argc, char *argv[]) {
 
     // call this routine to grab a file pointer to the high score file
     // and prepare things to relinquish setuid privileges
+#ifdef __MEGA_DOS__
+    if (!megaDosDataDirectory(argv[0])) {
+        return 1;
+    }
+#endif
+
     if (!initializeScoreFile()) {
+#ifdef __MEGA_DOS__
+        fprintf(stderr, "Can't open score file '%s'\n", config::files::scores.c_str());
+#else
         std::cerr << "Can't open score file '" << config::files::scores << "'\n";
+#endif
         return 1;
     }
 

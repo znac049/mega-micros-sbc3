@@ -8,7 +8,9 @@
 #include "headers.h"
 #include "version.h"
 
+#ifndef __MEGA_DOS__
 #include <sstream>
+#endif
 
 // For debugging the save file code on systems with broken compilers.
 #define DEBUG(x)

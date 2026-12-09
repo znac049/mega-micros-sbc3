@@ -83,7 +83,7 @@ bool checkForNonBlockingKeyPress(int microseconds);
 void getDefaultPlayerName(char *buffer);
 bool checkFilePermissions();
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__MEGA_DOS__)
 // call functions which expand tilde before calling open/fopen
 #define open topen
 #define fopen tfopen

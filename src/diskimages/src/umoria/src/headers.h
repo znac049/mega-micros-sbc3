@@ -8,7 +8,11 @@
 // clang-format off
 #pragma once
 
-#ifdef _WIN32
+#if defined(__MEGA_DOS__)
+    // Mega-DOS, on the Mega-Micros SBC-3 (see MEGA-DOS.md)
+    #include <unistd.h>
+
+#elif defined(_WIN32)
     #define _CRT_SECURE_NO_WARNINGS
     #define _CRT_NONSTDC_NO_DEPRECATE
     #define WIN32_LEAN_AND_MEAN
@@ -38,7 +42,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#ifndef __MEGA_DOS__
 #include <iostream>
+#endif
 #include <limits>
 #include <string>
 
