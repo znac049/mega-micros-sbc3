@@ -97,6 +97,11 @@ SOFTWARE.
 #define GLOBAL_ISR_RXRDY_B 0x20
 
 #define SR_RECEIVED_BREAK   0x80    // in a channel's SR: this character is a break
+#define SR_FRAMING_ERROR    0x40    // ... it had no stop bit
+#define SR_PARITY_ERROR     0x20    // ... its parity was wrong
+#define SR_OVERRUN_ERROR    0x10    // characters were lost: stays set until CR_RESET_ERROR
+#define SR_CHAR_ERRORS      (SR_RECEIVED_BREAK | SR_FRAMING_ERROR | SR_PARITY_ERROR)
+#define SR_ALL_ERRORS       (SR_CHAR_ERRORS | SR_OVERRUN_ERROR)
 
 #define ISR_TX_READY    0x01
 #define ISR_RX_READY    0x02
@@ -110,13 +115,19 @@ SOFTWARE.
 #define ACR_CK_DIV_16 0x30
 
 #define DUART_VECTOR_NUMBER 64
-#define RX_BUFFER_SIZE 16
+/*
+ * Each port's receive buffer: room for a whole network bridge frame. RTS
+ * goes off (to ask the sender to stop) at three quarters full, and on
+ * again at a quarter, which leaves plenty of room for a sender that's slow
+ * to stop, or doesn't look at RTS.
+ */
+#define RX_BUFFER_SIZE 1024
 #define TX_BUFFER_SIZE 256          // must be a power of 2
 
 // Set to 0 to send output by polling, as before interrupt-driven output
 #define DUART_TX_INTERRUPTS 1
-#define HIGH_WATER_MARK 10
-#define LOW_WATER_MARK 2
+#define HIGH_WATER_MARK ((RX_BUFFER_SIZE * 3) / 4)
+#define LOW_WATER_MARK (RX_BUFFER_SIZE / 4)
 
 
 struct kduart_port {
@@ -128,9 +139,9 @@ struct kduart_port {
     uint8_t rts_bit;
 
     volatile uint8_t rx_buff[RX_BUFFER_SIZE];
-    volatile uint8_t rx_insert;
-    volatile uint8_t rx_remove;
-    volatile uint8_t rx_count;
+    volatile uint16_t rx_insert;
+    volatile uint16_t rx_remove;
+    volatile uint16_t rx_count;
     volatile unsigned int rts_asserted : 1;
 
     // Transmit buffer, emptied by the TxRDY interrupt

@@ -120,11 +120,12 @@ static inline void handle_channel_irq(uint8_t interrupt_status_reg, kduart_port_
         tx_service(channel);
     }
 
-    /* Character received interrupt? */
+    /* Character received interrupt? Take everything the FIFO holds */
     if (interrupt_status_reg & ISR_RX_READY) {
-        register volatile uint8_t status = *channel->sr_csr_reg;
+        uint8_t status = *channel->sr_csr_reg;
 
-        // if (status & SR_RX_READY) {
+        while (status & SR_RX_READY) {
+            // The status is the character's at the top of the FIFO: read it first
             uint8_t ch = *channel->data_reg;
 
             /*
@@ -134,8 +135,8 @@ static inline void handle_channel_irq(uint8_t interrupt_status_reg, kduart_port_
             if ((status & SR_RECEIVED_BREAK) && (channel == channels[console_in])) {
                 break_received();
             }
-            else if (status & 0xf0) {
-                // discard the character and set an error led
+            else if (status & SR_CHAR_ERRORS) {
+                // A bad character: discard it, and set the error LED
                 *duart_opr_set = 0x40;
             }
             else if ((channel == &channel_b) && ikbd_present) {
@@ -143,9 +144,25 @@ static inline void handle_channel_irq(uint8_t interrupt_status_reg, kduart_port_
                 ikbd_rx(ch);
             }
             else {
+                // (With an overrun, this one's good: it's the ones after it that were lost)
                 rx_put(channel, ch);
             }
-        // }
+
+            /*
+             * The overrun flag stays set until it's cleared, and while
+             * it's set every character would look bad: clear it (and the
+             * others), and show the error LED
+             */
+            if (status & SR_ALL_ERRORS) {
+                if (status & SR_OVERRUN_ERROR) {
+                    *duart_opr_set = 0x40;
+                }
+
+                *channel->cmd_reg = CR_RESET_ERROR;
+            }
+
+            status = *channel->sr_csr_reg;
+        }
     }
 }
 

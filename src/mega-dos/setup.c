@@ -39,7 +39,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 64;
+static int MAGIC_BUILD_NUMBER = 65;
 
 
 uint32_t ram_low_size;
