@@ -31,10 +31,11 @@ SOFTWARE.
 #include "micromon.h"
 
 /*
- * Stopping a program with a break on the console (DUART port A).
+ * Stopping a program with a break on the console's input: SER1 (DUART
+ * port A), or SER2 (port B) when the console is on the screen (console.c).
  *
  * A break makes the DUART put a null character, marked "received break",
- * into port A's receive FIFO. The receive interrupt sees the mark, drops
+ * into that port's receive FIFO. The receive interrupt sees the mark, drops
  * the character and calls break_received(). What happens then depends on
  * what was interrupted:
  *

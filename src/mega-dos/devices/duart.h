@@ -168,6 +168,8 @@ int duart_getc(uint8_t port);
 int duart_putc(uint8_t port, int c);
 int duart_avail(uint8_t port);
 int duart_flush(uint8_t port);
+int duart_default_baud(uint8_t port);
+void duart_rx_insert(uint8_t port, uint8_t ch);
 
 int bios_getchar(uint8_t port);
 int bios_putchar(uint8_t port, int c);

@@ -68,6 +68,7 @@ static command_t commands[] = {
     {"eject",       0, COMMAND, {handle_eject_command},     VEC},
     {"eval",        2, COMMAND, {handle_eval_command},      STR},
     {"go",          0, COMMAND, {handle_go_command},        VEC},
+    {"keyboard",    3, COMMAND, {handle_keyboard_command},  VEC},
     {"load",        2, COMMAND, {handle_load_command},      VEC},
     {"memtest",     4, COMMAND, {handle_memtest_command},   VEC},
     {"mkdir",       0, COMMAND, {handle_mkdir_command},     VEC},
@@ -178,6 +179,7 @@ static void print_help(void) {
     printk("  dump [<start_address> [<count>]]\n");
     printk("  eval <expression>\n");
     printk("  go <address>]\n");
+    printk("  keyboard [probe|on|off|uk|us]\n");
     printk("  load\n");
     printk("  longedit [<address>] [[=] <expr> [, <expr> ...]]\n");
     printk("  memtest [<start> <end> [<passes>]]\n");

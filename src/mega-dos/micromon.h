@@ -36,6 +36,7 @@ SOFTWARE.
 #include "acrtc.h"
 #include "acrtc_term.h"
 #include "console.h"
+#include "ikbd.h"
 #include "pit.h"
 #include "i2c.h"
 #include "sh1107.h"
@@ -372,6 +373,7 @@ uint32_t pokel(volatile uint32_t *addr, uint32_t val, int *err);
 
 // serial_cmd.c
 void handle_ser_command(int argc, char *argv[]);
+void handle_keyboard_command(int argc, char *argv[]);
 
 
 // set_cmd.c

@@ -35,11 +35,11 @@ SOFTWARE.
 #include "acrtc.h"
 #include "mini_curses.h"
 
-#define PAD_COL 45
+#define PAD_COL 35
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 54;
+static int MAGIC_BUILD_NUMBER = 57;
 
 
 uint32_t ram_low_size;
@@ -339,6 +339,15 @@ void setup(void) {
      */
     HEXB1(10);
     setup_duart(is_xr);
+
+    /*
+     * Is SER2 the keyboard controller (the ATmega328 that makes a PS/2
+     * keyboard into an Atari IKBD), or the USB2 connector? It depends on
+     * two jumpers, which we can't read, so ask it.
+     */
+    if (ikbd_probe()) {
+        printk("Atari keyboard controller on SER2\n");
+    }
 
     /*
      * The video card next, as with the ACRTC MODE jumper fitted it's the

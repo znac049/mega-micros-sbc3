@@ -39,7 +39,12 @@ So with the jumper fitted, the board is a computer in its own right: a keyboard 
 
 "Errors" are what programs write to standard error (fd 2, `stderr`). The console is what the monitor itself prints and reads, and programs' standard input and output (fds 0 and 1, and BIOS port 0).
 
-SER2 starts at 230400 baud, for the network bridge; `ser2 baud <rate>` sets it for a keyboard or terminal, and it can go in **/rom0/etc/rc** or a profile. A **break**, to stop a program, still has to come from SER1.
+SER2 starts at 230400 baud, for the network bridge; `ser2 baud <rate>` sets it for a terminal, and it can go in **/rom0/etc/rc** or a profile. A **break**, to stop a program, comes from wherever the console's input is: SER2 with the jumper fitted, SER1 without.
+
+### The keyboard
++Two jumpers connect SER2 either to the USB2 connector or to the board's keyboard controller: an ATmega328 that makes a PS/2 keyboard (and mouse) look like an Atari ST keyboard (an IKBD). The monitor can't see those jumpers, so at startup it asks: it sets SER2 to 9600 baud and sends the IKBD reset command (`$80 $01`). If the answer (`$F0` or `$F1`) comes back, it prints **Keyboard controller on SER2**, turns the mouse off and leaves SER2 at 9600. Otherwise SER2 goes back to its usual speed. A terminal on USB2 may see a couple of stray characters while the monitor asks.
+
+With the keyboard controller there, what it sends (which key went down or came up) is turned into characters as it arrives, so `//ser2`, and the console when its input is SER2, read as a terminal's keyboard would: ASCII, Return as CR, Backspace as BS, and VT100 sequences for the cursor keys (`ESC [ A`-`D`), Home (`ESC [ H`), Insert and Delete (`ESC [ 2~`, `ESC [ 3~`) and F1-F10 (`ESC O P`-`S`, `ESC [ 15~`...). Shift, Ctrl, Caps Lock and Alt (which puts an `ESC` in front) work as usual. **Ctrl-Alt-Delete** is a break when the keyboard is the console's input. Mouse and joystick reports are ignored. The layout is UK (`£` on Shift-3, `#` and `~` by Return), or US with **keyboard us**. See [keyboard](#keyboard---the-keyboard-controller-on-ser2).
 
 ### Startup scripts
 Once the disks are mounted, and before the prompt, the monitor runs these scripts, if they're there:
@@ -242,6 +247,14 @@ A running program can be stopped by sending a **break** on the console port (see
 icache [ <on> | <off> ]
 ```
 #### Details
+
+### keyboard - the keyboard controller on SER2
+#### Synopsis
+```
+keyboard [probe | on | off | uk | us]
+```
+#### Details
+On its own, says whether SER2 is the keyboard controller (see [The keyboard](#the-keyboard)), and the layout. **probe** looks for it again, as at startup. **on** treats SER2 as the keyboard controller without asking (at 9600 baud), and **off** as a plain serial port again, at its usual speed. **uk** and **us** choose the layout, and can go in **/rom0/etc/rc** or a profile.
 
 ### load - load a program from the console port.
 #### Synopsis
@@ -492,7 +505,7 @@ A few things differ, because FAT is a simpler filesystem:
 - There is no journal, as with ext2: if the board is reset while writing, run a check (`fsck.fat`, or `chkdsk` on Windows) on the card.
 
 ## Stopping a program
-Sending a **break** on SER1 (DUART port A, the console port unless the console is on the screen) stops whatever program is running and brings you back to the prompt, with `*** Break`. The program ends as though it had called `exit(130)`, as a Ctrl-C does in a Unix shell: its files are closed and its memory freed, and a script that ran it stops (whether or not it was run with **-e**), saying where. A break at the prompt, with nothing running, does nothing.
+Sending a **break** on the console's input port (SER1, or SER2 with the ACRTC MODE jumper fitted: see [Where the console is](#where-the-console-is)) stops whatever program is running and brings you back to the prompt, with `*** Break`. The program ends as though it had called `exit(130)`, as a Ctrl-C does in a Unix shell: its files are closed and its memory freed, and a script that ran it stops (whether or not it was run with **-e**), saying where. A break at the prompt, with nothing running, does nothing.
 
 How to send a break depends on the terminal program:
 

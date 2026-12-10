@@ -31,6 +31,7 @@ SOFTWARE.
 
 #include "micromon.h"
 #include "console.h"
+#include "ikbd.h"
 
 static kduart_port_t channel_a;
 static kduart_port_t channel_b;
@@ -75,6 +76,44 @@ static void tx_service(kduart_port_t *channel) {
 
 static void tx_flush(kduart_port_t *channel);
 
+/*
+ * Put a received character in the channel's buffer (from the interrupt
+ * handler, or with interrupts off)
+ */
+static void rx_put(kduart_port_t *channel, uint8_t ch) {
+    // Is there room in the buffer?
+    if (channel->rx_count >= RX_BUFFER_SIZE) {
+        // The buffer is already full. This should only happen if the sending
+        // side has ignored our RTS signal. Set an error led and drop the
+        // received char on the floor
+        *duart_opr_set = 0x40;
+        return;
+    }
+
+    channel->rx_buff[channel->rx_insert] = ch;
+    channel->rx_insert++;
+
+    if (channel->rx_insert >= RX_BUFFER_SIZE) {
+        channel->rx_insert = 0;
+    }
+
+    channel->rx_count++;
+
+    // Check that the buffer isn't filling up
+    if ((channel->rx_count == HIGH_WATER_MARK) && (channel->rts_asserted == YES)) {
+        // Deassert RTS
+        *duart_opr_reset = channel->rts_bit;
+        channel->rts_asserted = NO;
+    }
+}
+
+// For the keyboard decoder (ikbd.c), from the DUART's interrupt
+void duart_rx_insert(uint8_t port, uint8_t ch) {
+    if (port <= 1) {
+        rx_put(channels[port], ch);
+    }
+}
+
 static inline void handle_channel_irq(uint8_t interrupt_status_reg, kduart_port_t *channel) {
     /* Transmitter ready for more? (Only if we asked to be told) */
     if ((interrupt_status_reg & ISR_TX_READY) && (imr_shadow & channel->tx_imr_bit)) {
@@ -88,44 +127,23 @@ static inline void handle_channel_irq(uint8_t interrupt_status_reg, kduart_port_
         // if (status & SR_RX_READY) {
             uint8_t ch = *channel->data_reg;
 
-           // A break on the console: drop its null, and stop the program
-            if ((status & SR_RECEIVED_BREAK) && (channel == &channel_a)) {
+            /*
+             * A break on the console's input (SER1, or SER2 with the
+             * ACRTC MODE jumper): drop its null, and stop the program
+             */
+            if ((status & SR_RECEIVED_BREAK) && (channel == channels[console_in])) {
                 break_received();
             }
             else if (status & 0xf0) {
                 // discard the character and set an error led
                 *duart_opr_set = 0x40;
             }
+            else if ((channel == &channel_b) && ikbd_present) {
+                // The keyboard controller: its own decoder makes the characters
+                ikbd_rx(ch);
+            }
             else {
-                // Is there room in the buffer?
-                if (channel->rx_count >= RX_BUFFER_SIZE) {
-                    // The buffer is already full. This should only happen if the sending
-                    // side has ignored our RTS signal. Set an error led and drop the
-                    // received char on the floor
-                    *duart_opr_set = 0x40;
-                    // *pit_pbdr = 0;
-                }
-                else {
-                    // *pit_pbdr = ~ch;
-
-                    channel->rx_buff[channel->rx_insert] = ch;
-                    channel->rx_insert++;
-
-                    if (channel->rx_insert >= RX_BUFFER_SIZE) {
-                        channel->rx_insert = 0;
-                    }
-
-                    channel->rx_count++;
-
-                    // Check that the buffer isn't filling up
-                    if ((channel->rx_count == HIGH_WATER_MARK) && (channel->rts_asserted == YES)) {
-                        // Deassert RTS
-                        *duart_opr_reset = channel->rts_bit;
-                        channel->rts_asserted = NO;
-                    }
-
-                    // *pit_padr = ~channel->rx_count;
-                }
+                rx_put(channel, ch);
             }
         // }
     }
@@ -222,9 +240,36 @@ static int set_baud(kduart_port_t *channel, uint32_t baud) {
     return OK;
 }
 
+// The speed the ports start at
+static uint32_t default_baud(void) {
+    if (duart.is_xr68c681) {
+        return (duart.clock_doubled)?230400:115200;
+    }
+
+    return 38400;
+}
+
+static void set_default_baud(kduart_port_t *channel) {
+    if (set_baud(channel, default_baud()) == NOT_OK) {
+        if (set_baud(channel, 9600) == NOT_OK) {
+            *channel->sr_csr_reg = 0x88;
+        }
+    }
+}
+
+// Back to the speed it started at (after looking for the keyboard, say)
+int duart_default_baud(uint8_t port) {
+    if (port > 1) {
+        return NOT_OK;
+    }
+
+    set_default_baud(channels[port]);
+
+    return OK;
+}
+
 /* Channel independent config */
 static inline void init_duart_channel(kduart_port_t *channel) {
-    uint32_t baud = 38400;
 
     *channel->cmd_reg = CR_RESET_MR_PTR;
     NOP();
@@ -252,16 +297,7 @@ static inline void init_duart_channel(kduart_port_t *channel) {
     *duart_opr_set = channel->rts_bit;  // Assert RTS
     channel->rts_asserted = YES;
 
-    // *channel->sr_csr_reg = 0x88;        // Baud rate: 230400
-    if (duart.is_xr68c681) {
-        baud = (duart.clock_doubled)?230400:115200;
-    }
-
-    if (set_baud(channel, baud) == NOT_OK) {
-        if (set_baud(channel, 9600) == NOT_OK) {
-            *channel->sr_csr_reg = 0x88;
-        }
-    }
+    set_default_baud(channel);
 
     channel->rx_insert = 0;
     channel->rx_remove = 0;
@@ -357,8 +393,13 @@ void setup_duart(int is_xr) {
 
         LOCK(sr);
 
-        // RX interrupts on channel A; TxRDY interrupts get turned on as needed
-        imr_shadow = IMR_RXRDY_A;
+        /*
+         * RX interrupts on both channels: SER2 can be the console's input
+         * (the ACRTC MODE jumper), and the network bridge's data shouldn't
+         * wait for something else to interrupt. TxRDY interrupts get
+         * turned on as needed.
+         */
+        imr_shadow = IMR_RXRDY_A | IMR_RXRDY_B;
         *duart_imr = imr_shadow;
 
         channel_a.tx_irq = DUART_TX_INTERRUPTS?YES:NO;
