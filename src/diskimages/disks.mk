@@ -38,7 +38,7 @@
 # files/<disk>/, and are copied into its tree before the programs are.
 
 # Every disk. A program naming a disk that isn't here is an error.
-ALL_DISKS := romdisk tools rescue
+ALL_DISKS := romdisk tools rescue archive
 
 # Where programs go if they don't say
 DEFAULT_DISKS := romdisk
@@ -46,6 +46,7 @@ DEFAULT_DISKS := romdisk
 # Image sizes, in MB, for the disks that get their own image
 DISK_SIZE_tools  := 4096
 DISK_SIZE_rescue := 4096
+DISK_SIZE_archive := 2048
 
 # The monitor's ext2 code only handles 2 KB blocks
 DISK_BLOCK_SIZE := 2048

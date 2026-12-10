@@ -1,4 +1,4 @@
-/* 
+/*
 MIT License
 
 Copyright (c) 2026 Bob Green
@@ -22,34 +22,33 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <fcntl.h>
+// man: what its parts share
 
-#include "ed.h"
+#ifndef _MAN_H_
+#define _MAN_H_
 
-uint32_t is_little_endian(void) {
-    const union { unsigned u; unsigned char c[4]; } one = { 1 };
-    return one.c[0];
-}
+#include <curses.h>
 
-int main(int argc, char *argv[]) {
-    int fd;
+// A line of the formatted page: characters, with their attributes
+typedef struct line {
+    chtype *cells;
+    int len;
+} line_t;
 
-    if (argc != 2) {
-        printf("usage: ed <elf file>\n");
-        exit(1);
-    }
+typedef struct page {
+    line_t *lines;
+    int count;
+    int room;
+} page_t;
 
-    fd = open(argv[1], O_RDONLY);
-    if (fd == -1) {
-        printf("open of '%s' failed.\n", argv[1]);
-        exit(2);
-    }
+// Markdown to lines, width columns wide (render.c)
+void render_markdown(const char *text, int width, page_t *page);
+void free_page(page_t *page);
 
-    load_elf(fd);
+// Showing a page, a screen at a time (pager.c)
+void page_through(page_t *page, const char *title);
 
-    close(fd);
-    return OK;
-}
+// The help in the pager (man.c)
+extern const char *pager_help;
+
+#endif
