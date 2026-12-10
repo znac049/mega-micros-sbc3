@@ -1,7 +1,7 @@
-# MicroMon User Guide
-This manual provides full documentation for the MicroMon monitor for the [Mega-Micros 68030 SBC-3 board](https://mega-micros.co.uk/index_68030.htm).
+# Mega-DOS User Guide
+This manual provides full documentation for the Mega-DOS monitor/DOS for the [Mega-Micros 68030 SBC-3 board](https://mega-micros.co.uk/index_68030.htm).
 
-MicroMon is an alternative monitor to the one supplied with the board, which better suited my needs and also gave me the opportunity to really get to grips with understanding the board and it's hardware.
+Mega-DOS is an alternative to the monitor supplied with the board, which better suited my needs and also gave me the opportunity to really get to grips with understanding the board and it's hardware.
 
 It is written predominantly in C with a minimal amount of assembly language.
 
