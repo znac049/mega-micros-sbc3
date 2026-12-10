@@ -463,8 +463,9 @@ static void measure(void) {
  * video init [dual|single]
  *                        set up the card again (with dual or single access
  *                        timing), and measure
- * video console on|off   show the console on the screen, or not (the
- *                        ACRTC MODE jumper sets which at startup)
+ * video console on|off   the console on the screen (input from SER2, errors
+ *                        to SER1), or on SER1 (errors on the screen), as
+ *                        the ACRTC MODE jumper chooses at startup
  */
 void handle_video_command(int argc, char *argv[]) {
     if (!acrtc3_present) {
@@ -481,8 +482,7 @@ void handle_video_command(int argc, char *argv[]) {
             printk("Usage: video console on|off\n");
             return;
         }
-        acrtc_console = on;
-        acrtc_init();
+        console_route(on ? YES : NO);
         return;
     }
 

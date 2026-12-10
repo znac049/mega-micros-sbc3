@@ -50,10 +50,13 @@ SOFTWARE.
 #define ACRTC_CCR_ABT       0x8000  // Abort (1 = abort, FIFOs cleared)
 
 /*
- * Whether the screen shows the console (the ACRTC MODE jumper open), or
- * the proof of life screen. Set before acrtc_init().
+ * Whether the screen runs the text terminal (the console, or errors: see
+ * console.c), or the proof of life screen. Set before acrtc_init().
  */
 extern bool_t acrtc_console;
+
+/* The ACRTC MODE jumper (IP5): the console is on the screen (console.c) */
+#define ACRTC_MODE_JUMPER   0x20
 
 /* Set up the ACRTC-3 card and show a proof of life screen (acrtc.c) */
 bool_t acrtc_init(void);

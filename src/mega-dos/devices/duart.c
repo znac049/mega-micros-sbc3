@@ -30,6 +30,7 @@ SOFTWARE.
 #include <extras.h>
 
 #include "micromon.h"
+#include "console.h"
 
 static kduart_port_t channel_a;
 static kduart_port_t channel_b;
@@ -483,28 +484,23 @@ static void tx_flush(kduart_port_t *channel) {
     }
 }
 
-int bios_getchar(uint8_t port) {
+/*
+ * The ports themselves: 0 is SER1 (port A), 1 is SER2 (port B). These are
+ * //ser1 and //ser2.
+ */
+int duart_getc(uint8_t port) {
     if (port > 1) {
         return NOT_OK;
-    }
-
-    // About to wait for a key: show the cursor on the screen
-    if ((port == 0) && (buffered_rx_available(channels[port]) == 0)) {
-        acrtc_term_idle();
     }
 
     return buffered_rx_char(channels[port]);
 }
 
-int kgetchar(void) {
-    return bios_getchar(0);
-}
-
-int bios_putchar(uint8_t port, int c) {
+int duart_putc(uint8_t port, int c) {
     if (port > 1) {
         return NOT_OK;
     }
-    
+
     if (channels[port]->tx_irq == YES) {
         buffered_tx_char(c, channels[port]);
     }
@@ -512,12 +508,49 @@ int bios_putchar(uint8_t port, int c) {
         polled_tx_char(c, channels[port]);
     }
 
-    // The console is on the screen too
-    if (port == 0) {
-        acrtc_term_putc(c);
+    return c;
+}
+
+int duart_avail(uint8_t port) {
+    if (port > 1) {
+        return NO;
     }
 
-    return c;
+    return buffered_rx_available(channels[port]);
+}
+
+int duart_flush(uint8_t port) {
+    if (port > 1) {
+        return -1;
+    }
+
+    tx_flush(channels[port]);
+
+    return 0;
+}
+
+/*
+ * BIOS ports, for programs and the monitor: 0 is the console, wherever it
+ * is (console.c: SER1, or SER2 and the screen), and 1 is SER2.
+ */
+int bios_getchar(uint8_t port) {
+    if (port == 0) {
+        return console_getc();
+    }
+
+    return duart_getc(port);
+}
+
+int kgetchar(void) {
+    return bios_getchar(0);
+}
+
+int bios_putchar(uint8_t port, int c) {
+    if (port == 0) {
+        return console_putc(c);
+    }
+
+    return duart_putc(port, c);
 }
 
 int kputchar(int c) {
@@ -525,11 +558,11 @@ int kputchar(int c) {
 }
 
 int bios_char_available(uint8_t port) {
-    if (port > 1) {
-        return NO;
+    if (port == 0) {
+        return console_avail();
     }
-    
-    return buffered_rx_available(channels[port]);
+
+    return duart_avail(port);
 }
 
 int kchar_available(void) {
@@ -633,13 +666,11 @@ int kio_rx_info(void) {
 }
 
 int bios_flush(uint8_t port) {
-    if (port > 1) {
-        return -1;
+    if (port == 0) {
+        return console_flush();
     }
 
-    tx_flush(channels[port]);
-
-    return 0;
+    return duart_flush(port);
 }
 
 // Work out which port a path names
@@ -683,11 +714,12 @@ int setup_vfs_duart_handler(vfs_fs_t *vfs) {
     vfs->handles_path = handles_path;
     vfs->name = "68681 duart";
 
+    // The ports themselves, not the console
     vfs->api.chardev.open = duart_open;
-    vfs->api.chardev.putchar = bios_putchar;
-    vfs->api.chardev.getchar = bios_getchar;
-    vfs->api.chardev.char_available = bios_char_available;
-    vfs->api.chardev.flush = bios_flush;
+    vfs->api.chardev.putchar = duart_putc;
+    vfs->api.chardev.getchar = duart_getc;
+    vfs->api.chardev.char_available = duart_avail;
+    vfs->api.chardev.flush = duart_flush;
     vfs->api.chardev.isatty = duart_isatty;
 
     return OK;

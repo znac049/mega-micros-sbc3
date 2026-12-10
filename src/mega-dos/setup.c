@@ -39,7 +39,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 51;
+static int MAGIC_BUILD_NUMBER = 54;
 
 
 uint32_t ram_low_size;
@@ -340,6 +340,18 @@ void setup(void) {
     HEXB1(10);
     setup_duart(is_xr);
 
+    /*
+     * The video card next, as with the ACRTC MODE jumper fitted it's the
+     * console, and everything from here on should be on it. Its terminal
+     * is started either way: without the jumper, errors go to it.
+     */
+    if (acrtc3_present) {
+        printk("Configuring ACRTC-3\n");
+        acrtc_console = YES;
+        acrtc_init();
+    }
+    console_route((jumpers & ACRTC_MODE_JUMPER) ? YES : NO);
+
     /* constants used by the expression evaluator */
     init_constants();
 
@@ -351,13 +363,6 @@ void setup(void) {
      * Tell the world about the hardware and firmware
      */
     pr_banner();
-
-    /* The video card, if there is one: the console too, unless jumpered off */
-    if (acrtc3_present) {
-        printk("Configuring ACRTC-3\n");
-        acrtc_console = (jumpers & 0x20) ? NO : YES;
-        acrtc_init();
-    }
 
     /*
      * Bank 1 joins the heap now, after the boot test (which can't test

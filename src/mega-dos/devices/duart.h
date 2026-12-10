@@ -164,6 +164,11 @@ int kprintf(const char *format, ...);
 int kgetchar(void);
 int kputchar(int c);
 
+int duart_getc(uint8_t port);
+int duart_putc(uint8_t port, int c);
+int duart_avail(uint8_t port);
+int duart_flush(uint8_t port);
+
 int bios_getchar(uint8_t port);
 int bios_putchar(uint8_t port, int c);
 int bios_char_available(uint8_t port);

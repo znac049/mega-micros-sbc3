@@ -35,6 +35,7 @@ SOFTWARE.
 #include "disk.h"
 #include "acrtc.h"
 #include "acrtc_term.h"
+#include "console.h"
 #include "pit.h"
 #include "i2c.h"
 #include "sh1107.h"
@@ -227,6 +228,7 @@ void handle_eval_command(char *cmdline);
 
 // filesystems.c
 int vfs_init(void);
+void vfs_console_changed(void);
 vmp_t *vfs_mount_device(block_device_t *dev);
 int vfs_unmount_device(block_device_t *dev, bool_t gone);
 bool_t vfs_device_busy(block_device_t *dev);

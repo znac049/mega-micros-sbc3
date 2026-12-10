@@ -36,6 +36,7 @@ SOFTWARE.
 #include <sys/stat.h>
 
 #include "micromon.h"
+#include "console.h"
 
 // Permissions for the console's files, if they had to be made
 #define DEFAULT_CREATE_MODE     0644
@@ -432,19 +433,24 @@ vmp_t *vfs_get_mount(int i) {
 }
 
 /*
- * Make sure fds 0, 1 and 2 are stdin, stdout and stderr. New files always
- * get the lowest free fd, so opening in order fills any gaps.
+ * Make sure fds 0, 1 and 2 are stdin, stdout and stderr: the console's
+ * input, output and errors, wherever they are (console.c). New files
+ * always get the lowest free fd, so opening in order fills any gaps.
  */
 static int open_console(void) {
-    static const struct {
+    struct {
         const char *path;
         int flags;
     } console[3] = {
-        { "//ser1", O_RDONLY },     // stdin
-        { "//ser1", O_WRONLY },     // stdout
-        { "//ser1", O_WRONLY },     // stderr
+        { NULL, O_RDONLY },         // stdin
+        { NULL, O_WRONLY },         // stdout
+        { NULL, O_WRONLY },         // stderr
     };
     int res = OK;
+
+    console[0].path = console_path(console_in);
+    console[1].path = console_path(console_out);
+    console[2].path = console_path(console_err);
 
     for (int i=0; i<3; i++) {
         int fd;
@@ -465,6 +471,23 @@ static int open_console(void) {
     }
 
     return res;
+}
+
+/*
+ * The console has moved (console_route()): stdin, stdout and stderr go
+ * where it is now
+ */
+void vfs_console_changed(void) {
+    if (vfs_files_array == NULL) {
+        return;                 // not yet: vfs_init() will open them
+    }
+
+    for (int i=0; i<3; i++) {
+        if (get_array_item(vfs_files_array, i) != 0) {
+            bios_close(i);
+        }
+    }
+    open_console();
 }
 
 static int init_structures(void) {
@@ -502,6 +525,12 @@ int vfs_init(void) {
     // Register a handler for the two serial ports
     if (setup_vfs_duart_handler(find_free_fs()) == NOT_OK) {
         printk("Failed to setup the duart handler");
+        res = NOT_OK;
+    }
+
+    // ...and one for the ACRTC-3's screen, //con
+    if (acrtc3_present && (setup_vfs_console_handler(find_free_fs()) == NOT_OK)) {
+        printk("Failed to setup the console handler");
         res = NOT_OK;
     }
 
