@@ -56,6 +56,7 @@ extern char CODE_START[];               // the start of the monitor's code (ROM)
 
 volatile bool_t break_requested = NO;   // a break arrived, not yet dealt with
 volatile bool_t program_running = NO;   // between 'go' starting a program and it ending
+volatile bool_t command_running = NO;   // a command line (typed, or a startup script's)
 volatile uint32_t program_traps = 0;    // how deep in BIOS calls the program is
 
 // From the DUART's receive interrupt
@@ -77,9 +78,13 @@ int break_abort_after_trap(void) {
     return ((break_requested == YES) && (program_running == YES))?1:0;
 }
 
-// Should a BIOS call that's waiting (for console input) give up?
+/*
+ * Should a BIOS call that's waiting (for input) give up? Yes for a program,
+ * and for a command such as "cat //ser2", which would wait for ever. Not
+ * at the prompt, where a break that came while nothing ran is forgotten.
+ */
 bool_t break_waiting(void) {
-    if ((break_requested == YES) && (program_running == YES)) {
+    if ((break_requested == YES) && ((program_running == YES) || (command_running == YES))) {
         errno = EINTR;
         return YES;
     }

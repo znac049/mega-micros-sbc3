@@ -105,6 +105,13 @@ void test_main(void) {
 
         TEST(realpath("./subby", path) != NULL);
         TEST(strcmp(path, "/rom0/subby") == 0);
+
+        // Devices keep their two slashes
+        TEST(realpath("//ser2", path) != NULL);
+        TEST(strcmp(path, "//ser2") == 0);
+
+        TEST(realpath("//rom0/bin", path) != NULL);
+        TEST(strcmp(path, "/rom0/bin") == 0);
     } while (0);
 
     SUITE("libgen");

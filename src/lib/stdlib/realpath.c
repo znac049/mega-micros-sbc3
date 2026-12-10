@@ -87,7 +87,15 @@ static int add_components(char *out, size_t *out_len, const char *s) {
  * Make a path absolute and tidy it up: "/rom0//bin/./../etc/" becomes
  * "/rom0/etc", and anything that leads back to the root becomes "/".
  * It works on the text alone: there are no symbolic links to follow.
+ *
+ * A device's name ("//ser2", "//con": two slashes and a name, with no more
+ * slashes) is left as it is.
  */
+static int is_device_name(const char *path) {
+    return ((path[0] == '/') && (path[1] == '/') && (path[2] != EOS) && (path[2] != '/') &&
+            (strchr(&path[2], '/') == NULL))?YES:NO;
+}
+
 char *realpath(const char *path, char *resolved_path) {
     char out[PATH_MAX];
     size_t out_len = 0;
@@ -104,24 +112,35 @@ char *realpath(const char *path, char *resolved_path) {
 
     out[0] = EOS;
 
-    if (path[0] != '/') {
-        // It's relative to the current directory
-        char cwd[PATH_MAX];
-
-        if (getcwd(cwd, PATH_MAX) == NULL) {
-            errno = ENOTDIR;
-            return NULL;
-        }
-
-        if (add_components(out, &out_len, cwd) == NOT_OK) {
+    if (is_device_name(path)) {
+        if (strlen(path) >= PATH_MAX) {
             errno = ENAMETOOLONG;
             return NULL;
         }
-    }
 
-    if (add_components(out, &out_len, path) == NOT_OK) {
-        errno = ENAMETOOLONG;
-        return NULL;
+        strcpy(out, path);
+        out_len = strlen(out);
+    }
+    else {
+        if (path[0] != '/') {
+            // It's relative to the current directory
+            char cwd[PATH_MAX];
+
+            if (getcwd(cwd, PATH_MAX) == NULL) {
+                errno = ENOTDIR;
+                return NULL;
+            }
+
+            if (add_components(out, &out_len, cwd) == NOT_OK) {
+                errno = ENAMETOOLONG;
+                return NULL;
+            }
+        }
+
+        if (add_components(out, &out_len, path) == NOT_OK) {
+            errno = ENAMETOOLONG;
+            return NULL;
+        }
     }
 
     // Everything cancelled out: that's the root

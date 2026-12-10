@@ -273,6 +273,7 @@ int call_on_stack(uint32_t fn, int argc, char *argv[], void *stack_top);
 #define EXIT_BREAK              130     // a stopped program's exit status, as for Ctrl-C in a shell
 extern volatile bool_t break_requested;
 extern volatile bool_t program_running;
+extern volatile bool_t command_running;
 extern volatile uint32_t program_traps;
 void break_received(void);
 bool_t break_waiting(void);

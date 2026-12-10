@@ -644,7 +644,9 @@ static void run_startup_script(const char *path) {
     break_requested = NO;
 
     snprintf(line, sizeof(line), "source %s", path);
+    command_running = YES;
     handle_command(line);
+    command_running = NO;
 }
 
 /*
@@ -699,7 +701,9 @@ void main(void) {
 
             // A break that arrived while nothing was running is forgotten
             break_requested = NO;
+            command_running = YES;
             handle_command(cmdline);
+            command_running = NO;
         }
     }
 }

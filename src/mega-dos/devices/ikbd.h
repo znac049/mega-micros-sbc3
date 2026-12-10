@@ -10,8 +10,8 @@
  * reset). If it is, everything that arrives on SER2 goes through the
  * decoder here, which turns key presses into characters - ASCII, and VT100
  * escape sequences for the cursor and function keys - so //ser2 (and the
- * console, when its input is SER2) reads like a terminal. Mouse and
- * joystick reports are dropped.
+ * console, when its input is SER2) reads like a terminal. The mouse and
+ * joysticks are turned off.
  */
 
 typedef enum {
@@ -25,7 +25,7 @@ bool_t ikbd_probe(void);            // look for it, and use it if it's there
 void ikbd_enable(bool_t on);        // use it (or not) without asking
 void ikbd_set_layout(kbd_layout_t layout);
 kbd_layout_t ikbd_layout(void);
-uint8_t ikbd_version(void);         // its answer to reset ($F0/$F1), or 0
+uint8_t ikbd_version(void);         // its answer to reset ($F1), or 0
 
 // Every byte from SER2, while it's in use (from the DUART's interrupt)
 void ikbd_rx(uint8_t b);

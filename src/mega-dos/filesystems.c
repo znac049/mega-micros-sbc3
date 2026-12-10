@@ -942,7 +942,7 @@ static int char_read(vfile_t *file, char *buff, size_t num_bytes) {
         }
 
         buff[n++] = (char)ch;
-    } while ((n < num_bytes) && (fs->api.chardev.char_available(file->minor) == YES));
+    } while ((n < num_bytes) && (fs->api.chardev.char_available(file->minor) > 0));
 
     return (int)n;
 }

@@ -25,19 +25,25 @@ SOFTWARE.
 /*
  * The keyboard controller on SER2 (see ikbd.h).
  *
- * What an IKBD sends (the Atari "Intelligent Keyboard Protocol"):
+ * Its firmware is KEMOJO's (github.com/codesmythe/KEMOJO, firmware/), which
+ * runs Hatari's IKBD emulation on the ATmega328 at 9600 baud. It speaks the
+ * Atari "Intelligent Keyboard Protocol":
  *
- *   $01-$72    a key went down (its scan code)
- *   $81-$F2    a key came up: its scan code + $80
- *   $F0/$F1    the answer to a reset
- *   $F6-$FF    the start of a report from the mouse, joystick or clock,
- *              followed by a fixed number of bytes
+ *   $01-$7F    a key went down (its scan code)
+ *   $81-$FF    a key came up: its scan code + $80
+ *   $F1        the answer to a reset ($80 $01), about 60ms later
+ *   $F6-$FF    reports from the mouse, joysticks or clock
  *
- * and the one command we need: $80 $01 resets it. ($12 turns the mouse off,
- * which saves the decoder some work.)
+ * The reports overlap the key-up codes (KEMOJO sends NumLock as $78, so it
+ * comes up as $F8, a mouse report's first byte; Menu is $FF), so once it's
+ * found we turn the mouse ($12) and the joysticks ($1A) off and never ask
+ * for the rest. Then everything that arrives is a key going down or up.
  *
- * Scan codes are positions on the keyboard, not characters, so turning
- * them into characters needs a layout: UK (the default) or US.
+ * Scan codes are positions on the keyboard, not characters (KEMOJO maps
+ * each PS/2 key to the ST key in the same place), so turning them into
+ * characters needs a layout: UK (the default) or US. PS/2 keys the ST
+ * doesn't have: F11 and F12 come as Help and Undo, Page Up, Page Down and
+ * End as $49, $51 and $4F; Pause/Break, and Menu, send nothing useful.
  */
 
 #include <stddef.h>
@@ -56,6 +62,8 @@ SOFTWARE.
 #define IKBD_RESET_1    0x80
 #define IKBD_RESET_2    0x01
 #define IKBD_MOUSE_OFF  0x12
+#define IKBD_JOY_OFF    0x1a
+#define IKBD_VERSION    0xf1    // its answer to a reset (some real ones: $F0)
 
 volatile bool_t ikbd_present = NO;
 
@@ -63,7 +71,6 @@ static kbd_layout_t layout = KBD_UK;
 static uint8_t version = 0;
 
 // The decoder's state (changed only by the DUART's interrupt, or with it off)
-static uint8_t skip;            // bytes left of a mouse/joystick/clock report
 static bool_t shift_l, shift_r, ctrl, alt, caps;
 
 // Scan codes for the keys that aren't characters
@@ -79,13 +86,16 @@ static bool_t shift_l, shift_r, ctrl, alt, caps;
 #define SC_F10          0x44
 #define SC_HOME         0x47
 #define SC_UP           0x48
+#define SC_PGUP         0x49
 #define SC_LEFT         0x4b
 #define SC_RIGHT        0x4d
+#define SC_END          0x4f
 #define SC_DOWN         0x50
+#define SC_PGDN         0x51
 #define SC_INSERT       0x52
 #define SC_DELETE       0x53
-#define SC_UNDO         0x61
-#define SC_HELP         0x62
+#define SC_UNDO         0x61    // F12 on a PS/2 keyboard
+#define SC_HELP         0x62    // F11
 #define SC_LAST         0x72
 
 #define NUM_CODES       (SC_LAST + 1)
@@ -186,7 +196,12 @@ static void ikbd_key(uint8_t code) {
         case SC_RIGHT:  put_str("\033[C"); return;
         case SC_LEFT:   put_str("\033[D"); return;
         case SC_HOME:   put_str("\033[H"); return;
+        case SC_END:    put_str("\033[F"); return;
+        case SC_PGUP:   put_str("\033[5~"); return;
+        case SC_PGDN:   put_str("\033[6~"); return;
         case SC_INSERT: put_str("\033[2~"); return;
+        case SC_HELP:   put_str("\033[23~"); return;     // as F11
+        case SC_UNDO:   put_str("\033[24~"); return;     // as F12
 
         case SC_DELETE:
             // Ctrl-Alt-Delete: a break, if the keyboard is the console
@@ -198,10 +213,6 @@ static void ikbd_key(uint8_t code) {
             else {
                 put_str("\033[3~");
             }
-            return;
-
-        case SC_UNDO:
-        case SC_HELP:
             return;
 
         default:
@@ -264,34 +275,22 @@ static void ikbd_key_up(uint8_t code) {
     }
 }
 
-// How many bytes follow a report's header
-static uint8_t report_length(uint8_t header) {
-    switch (header) {
-        case 0xf6: return 7;            // status report
-        case 0xf7: return 5;            // absolute mouse position
-        case 0xf8: case 0xf9:
-        case 0xfa: case 0xfb: return 2; // relative mouse movement
-        case 0xfc: return 6;            // time of day
-        case 0xfd: return 2;            // both joysticks
-        case 0xfe: case 0xff: return 1; // one joystick
-        default: return 0;
-    }
+// No mouse or joystick reports (see the top of the file)
+static void quieten(void) {
+    duart_putc(1, IKBD_MOUSE_OFF);
+    duart_putc(1, IKBD_JOY_OFF);
 }
 
 void ikbd_rx(uint8_t b) {
-    if (skip > 0) {
-        skip--;
-        return;
+    if (b == IKBD_VERSION) {
+        /*
+         * It has reset itself (or keypad '.' came up), and so turned the
+         * mouse and joysticks back on: turn them off again
+         */
+        quieten();
     }
 
-    if (b >= 0xf6) {
-        skip = report_length(b);
-    }
-    else if ((b == 0xf0) || (b == 0xf1)) {
-        // A reset (or keypad 0 or . coming up): start again
-        shift_l = shift_r = ctrl = alt = NO;
-    }
-    else if (b & 0x80) {
+    if (b & 0x80) {
         ikbd_key_up(b & 0x7f);
     }
     else if (b != 0) {
@@ -303,7 +302,6 @@ static void reset_decoder(void) {
     lock_state_t sr;
 
     LOCK(sr);
-    skip = 0;
     shift_l = shift_r = ctrl = alt = caps = NO;
     UNLOCK(sr);
 }
@@ -318,6 +316,8 @@ void ikbd_enable(bool_t on) {
     if (on) {
         if (!ikbd_present) {
             bios_set_baud(1, IKBD_BAUD);
+            quieten();
+            duart_flush(1);
             reset_decoder();
             discard_input();
             ikbd_present = YES;
@@ -360,7 +360,7 @@ bool_t ikbd_probe(void) {
             if (duart_avail(1) > 0) {
                 int c = duart_getc(1);
 
-                if ((c == 0xf0) || (c == 0xf1)) {
+                if ((c == IKBD_VERSION) || (c == 0xf0)) {
                     version = (uint8_t)c;
                     found = YES;
                 }
@@ -374,8 +374,7 @@ bool_t ikbd_probe(void) {
         return NO;
     }
 
-    // No mouse reports: nothing here uses them
-    duart_putc(1, IKBD_MOUSE_OFF);
+    quieten();
     duart_flush(1);
 
     reset_decoder();
