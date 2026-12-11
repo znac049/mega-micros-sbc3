@@ -198,41 +198,16 @@ static bool_t wait_status(uint8_t mask) {
     return NO;
 }
 
-/*
- * The words the write FIFO is known to have room for. Reading the status
- * costs about as much as writing a word (it's the bus, not the card), so
- * it's read only when this runs out: empty (WFE) means room for all of
- * FIFO_WORDS, not full (WFR) for one. Forgotten (0) whenever someone else
- * may have used the FIFO.
- */
-#define FIFO_WORDS      8       // 16 bytes, the HD63484's write FIFO
-static int fifo_room;
-
 /* One word into the write FIFO. Once one fails, the rest do nothing. */
 static bool_t put(uint16_t w) {
     if (!active) {
         return NO;
     }
-    if (fifo_room == 0) {
-        for (long n = 0; ; n++) {
-            const uint8_t status = TERM_STATUS();
-
-            if (status & ACRTC_SR_WFE) {
-                fifo_room = FIFO_WORDS;
-                break;
-            }
-            if (status & ACRTC_SR_WFR) {
-                fifo_room = 1;
-                break;
-            }
-            if (n >= POLL_LIMIT) {
-                fail();
-                return NO;
-            }
-        }
+    if (!wait_status(ACRTC_SR_WFR)) {
+        fail();
+        return NO;
     }
     TERM_FIFO_WRITE(w);
-    fifo_room--;
     return YES;
 }
 
@@ -296,7 +271,6 @@ static void forget_card_state(void) {
     cur_ink = cur_paper = -1;
     loaded_glyph = -1;
     pattern_set = NO;
-    fifo_room = 0;
 }
 
 /*
