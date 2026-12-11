@@ -41,4 +41,5 @@ bool_t acrtc_term_active(void);
 void acrtc_term_putc(int ch);
 void acrtc_term_idle(void);
 void acrtc_term_program_ended(pid_t pid);
-long acrtc_term_speed_test(int *chars);
+#define ACRTC_SPEED_WAYS 3
+bool_t acrtc_term_speed_test(long ms[ACRTC_SPEED_WAYS], int *chars);

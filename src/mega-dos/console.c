@@ -128,10 +128,8 @@ void console_idle(void) {
     }
 }
 
+// (duart_getc() shows the screen's cursor while it waits for the console's input)
 int console_getc(void) {
-    if (duart_avail((uint8_t)console_in) == 0) {
-        console_idle();
-    }
     return duart_getc((uint8_t)console_in);
 }
 

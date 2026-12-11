@@ -84,6 +84,7 @@ SOFTWARE.
 #define CMD_WPR         0x0800
 #define CMD_WPTN        0x1800
 #define CMD_CLR         0x5800
+#define CMD_DWT         0x2800  // DMA write: a rectangle of words, through the FIFO
 #define CMD_AMOVE       0x8000
 #define CMD_PTN         0xd600  // the scan direction Steve's monitor uses
 #define PTN_SIZE        0x070f  // with it: 8 wide, 16 high
@@ -123,6 +124,15 @@ static cell_t cells[TERM_ROWS][TERM_COLS];
 
 /* Each character's 8 columns, top row in bit 0 */
 static uint16_t glyphs[256][CELL_W];
+
+/*
+ * For writing characters' pixels straight into video memory (DWT): each
+ * character's 16 rows of 8 pixels (the leftmost in the top bit), and, for
+ * each 4 pixels of a row, which nibbles of a word they are (the leftmost
+ * pixel in the low nibble, as showpcx found)
+ */
+static uint8_t glyph_rows[256][CELL_H];
+static uint16_t nibble_mask[16];
 
 static bool_t active;           // the terminal is in use
 static bool_t busy;             // drawing: don't come back in
@@ -850,10 +860,20 @@ static void build_glyphs(void) {
     const hd63484_font_t *f = &TERM_FONT;
 
     memset(glyphs, 0, sizeof(glyphs));
+    memset(glyph_rows, 0, sizeof(glyph_rows));
+    for (int n = 0; n < 16; n++) {
+        nibble_mask[n] = 0;
+        for (int i = 0; i < 4; i++) {
+            if (n & (8 >> i)) {
+                nibble_mask[n] |= (uint16_t)(0xf << (4 * i));
+            }
+        }
+    }
     for (int ch = f->first; ch <= f->last; ch++) {
         const uint8_t *rows = &f->data[(ch - f->first) * f->height];
 
         for (int y = 0; (y < f->height) && (y < CELL_H); y++) {
+            glyph_rows[ch][y] = rows[y];
             for (int x = 0; x < CELL_W; x++) {
                 if (rows[y] & (0x80 >> x)) {
                     glyphs[ch][x] |= (uint16_t)(1u << y);
@@ -937,42 +957,91 @@ void acrtc_term_program_ended(pid_t pid) {
 }
 
 /*
- * "video speed": a screenful of text (all but the last row, which is for
- * the answer), drawn on a clear screen and timed until the card has
- * finished. Returns the milliseconds, and the characters in *chars; or -1
- * if the screen isn't in use.
+ * Write cells row, col..col+n-1 straight into video memory: one DMA write
+ * (DWT) of n * 2 words by 16 lines, the pixels made here from the font
  */
-long acrtc_term_speed_test(int *chars) {
-    static const char text[] = "The quick brown fox jumps over the lazy dog: 0123456789. ";
+static void write_cells(int row, int col, int n) {
+    set_rwp(base + (uint32_t)row * ROW_WORDS + col * CELL_WORDS);
+    put(CMD_DWT);
+    put(n * CELL_WORDS - 1);
+    put((uint16_t)-(CELL_H - 1));
+
+    for (int y = 0; y < CELL_H; y++) {
+        for (int i = 0; i < n; i++) {
+            const cell_t *c = &cells[row][col + i];
+            const uint8_t bits = glyph_rows[c->ch][y];
+            const uint16_t ink = solid(c->attr & 0x0f);
+            const uint16_t paper = solid(c->attr >> 4);
+            const uint16_t left = nibble_mask[bits >> 4];
+            const uint16_t right = nibble_mask[bits & 0x0f];
+
+            put((uint16_t)((left & ink) | (~left & paper)));
+            put((uint16_t)((right & ink) | (~right & paper)));
+        }
+    }
+}
+
+static const char speed_text[] = "The quick brown fox jumps over the lazy dog: 0123456789. ";
+
+static uint8_t speed_char(int row, int col) {
+    return (uint8_t)speed_text[(row * 7 + col) % (sizeof(speed_text) - 1)];
+}
+
+/*
+ * "video speed": a screenful of text (all but the last row, which is for
+ * the answers), drawn on a clear screen in each of the ACRTC_SPEED_WAYS
+ * ways, and timed until the card has finished: ms[] (the milliseconds),
+ * and the characters each time in *chars. NO if the screen isn't in use.
+ *
+ *   0  as now: each character drawn by the card from the pattern RAM (PTN)
+ *   1  each character's pixels written straight into video memory (DWT)
+ *   2  the same, a row of characters at a time
+ */
+bool_t acrtc_term_speed_test(long ms[ACRTC_SPEED_WAYS], int *chars) {
+    const int rows = TERM_ROWS - 1;
     uint32_t start;
-    long ms;
-    int n = 0;
 
     if (!active || busy) {
-        return -1;
+        return NO;
     }
     busy = YES;
     hide_cursor();
-    clear_screen();
-    wait_status(ACRTC_SR_CED | ACRTC_SR_WFE);
 
-    start = bios_ticks();
-    for (int row = 0; row < TERM_ROWS - 1; row++) {
-        move_to(row, 0);
-        for (int col = 0; col < TERM_COLS; col++) {
-            put_char((uint8_t)text[(row * 7 + col) % (sizeof(text) - 1)]);
-            n++;
+    for (int way = 0; way < ACRTC_SPEED_WAYS; way++) {
+        clear_screen();
+        wait_status(ACRTC_SR_CED | ACRTC_SR_WFE);
+
+        start = bios_ticks();
+        for (int row = 0; row < rows; row++) {
+            if (way == 0) {
+                move_to(row, 0);
+                for (int col = 0; col < TERM_COLS; col++) {
+                    put_char(speed_char(row, col));
+                }
+            }
+            else {
+                for (int col = 0; col < TERM_COLS; col++) {
+                    cells[row][col].ch = speed_char(row, col);
+                    cells[row][col].attr = attr;
+                    if (way == 1) {
+                        write_cells(row, col, 1);
+                    }
+                }
+                if (way == 2) {
+                    write_cells(row, 0, TERM_COLS);
+                }
+            }
         }
+        wait_status(ACRTC_SR_CED | ACRTC_SR_WFE);
+        ms[way] = (long)(bios_ticks() - start);
     }
-    wait_status(ACRTC_SR_CED | ACRTC_SR_WFE);
-    ms = (long)(bios_ticks() - start);
 
     move_to(TERM_ROWS - 1, 0);
     wrap_pending = NO;
     busy = NO;
 
-    *chars = n;
-    return ms;
+    *chars = rows * TERM_COLS;
+    return YES;
 }
 
 /* The console is waiting for input: show the cursor */

@@ -481,16 +481,24 @@ void handle_video_command(int argc, char *argv[]) {
     }
 
     if ((argc == 2) && (strcmp(argv[1], "speed") == 0)) {
+        static const char *const ways[ACRTC_SPEED_WAYS] = {
+            "drawn by the card (as now)",
+            "written, a character at a time",
+            "written, a row at a time",
+        };
+        long ms[ACRTC_SPEED_WAYS];
         int chars;
-        long ms = acrtc_term_speed_test(&chars);
 
-        if (ms < 0) {
+        if (!acrtc_term_speed_test(ms, &chars)) {
             command_failed();
             printk("video speed: the screen isn't in use\n");
             return;
         }
-        printk("%d characters in %ld ms: %ld characters a second\n",
-               chars, ms, (ms > 0) ? (chars * 1000L) / ms : 0L);
+        printk("%d characters:\n", chars);
+        for (int i = 0; i < ACRTC_SPEED_WAYS; i++) {
+            printk("  %-32s %5ld ms  %6ld a second\n", ways[i], ms[i],
+                   (ms[i] > 0) ? (chars * 1000L) / ms[i] : 0L);
+        }
         return;
     }
 
