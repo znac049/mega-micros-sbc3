@@ -41,7 +41,8 @@ SRC_TOP = $(MEGA_MICROS_DIR)/src
 DOC_PAGES = megados:$(SRC_TOP)/mega-dos/micromon_user.md \
             curses:$(SRC_TOP)/curses/README.md \
             make:$(SRC_TOP)/diskimages/src/make/MEGA-DOS.md \
-            umoria:$(SRC_TOP)/diskimages/src/umoria/MEGA-DOS.md
+            umoria:$(SRC_TOP)/diskimages/src/umoria/MEGA-DOS.md \
+            uemacs:$(SRC_TOP)/diskimages/src/uemacs/MEGA-DOS.md
 
 install: install-pages
 
