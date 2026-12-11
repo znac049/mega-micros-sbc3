@@ -60,5 +60,6 @@ extern bool_t acrtc_console;
 
 /* Set up the ACRTC-3 card and show a proof of life screen (acrtc.c) */
 bool_t acrtc_init(void);
+void acrtc_palette_reset(void);
 void handle_video_command(int argc, char *argv[]);
 

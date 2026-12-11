@@ -46,6 +46,13 @@ SOFTWARE.
  *
  * The cursor is a block (the character under it in reverse), drawn when
  * the console waits for input and taken away before anything is written.
+ *
+ * A program that wants the screen for itself (showpcx, to show a picture)
+ * does what it would on an xterm: ESC [ ? 1049 h saves the text and the
+ * cursor, and leaves a clear screen starting at the beginning of video
+ * memory, with the console's palette; ESC [ ? 1049 l puts the palette, the
+ * text and the cursor back. If the program ends without that (a break, or
+ * a crash), the monitor puts them back itself (acrtc_term_program_ended).
  */
 
 #include <stddef.h>
@@ -133,6 +140,14 @@ static uint8_t attr;            // the effective attribute for new characters
 static int saved_x, saved_y;
 static uint8_t saved_fg, saved_bg;
 static bool_t saved_bold, saved_reverse;
+
+/* The main screen, while a program has the alternate one (?1049) */
+static bool_t alternate;
+static pid_t alternate_owner;   // the program that asked for it, or 0
+static cell_t main_cells[TERM_ROWS][TERM_COLS];
+static int main_x, main_y;
+static uint8_t main_fg, main_bg;
+static bool_t main_bold, main_reverse, main_cursor_enabled;
 
 /* The colours in the ACRTC's colour registers, or -1 if not known */
 static int cur_ink = -1, cur_paper = -1;
@@ -490,6 +505,60 @@ static void select_graphic_rendition(void) {
     update_attr();
 }
 
+/*
+ * The alternate screen: the text is kept, and the screen starts again,
+ * clear, at the beginning of video memory, so a program can draw on it
+ */
+static void enter_alternate(void) {
+    if (alternate) {
+        return;
+    }
+
+    memcpy(main_cells, cells, sizeof(cells));
+    main_x = cx;
+    main_y = cy;
+    main_fg = fg;
+    main_bg = bg;
+    main_bold = bold;
+    main_reverse = reverse;
+    main_cursor_enabled = cursor_enabled;
+
+    alternate = YES;
+    alternate_owner = program_running ? current_program_pid : 0;
+
+    base = 0;
+    set_origin(base);
+    set_start_address(base);
+    clear_screen();
+    move_to(0, 0);
+}
+
+/* Back to the main screen: its palette, text and cursor */
+static void leave_alternate(void) {
+    if (!alternate) {
+        return;
+    }
+    alternate = NO;
+
+    acrtc_palette_reset();
+
+    memcpy(cells, main_cells, sizeof(cells));
+    fg = main_fg;
+    bg = main_bg;
+    bold = main_bold;
+    reverse = main_reverse;
+    cursor_enabled = main_cursor_enabled;
+    update_attr();
+    cur_ink = cur_paper = -1;   // a program may have changed the colour registers
+
+    TERM_REG_WRITE(AR_FIFO, 0);
+    base = 0;
+    set_origin(base);
+    set_start_address(base);
+    redraw_all();
+    move_to(main_y, main_x);
+}
+
 /* Parameter i, or def if it's missing or 0 */
 static int param(int i, int def) {
     return ((i < num_params) && (params[i] != 0)) ? params[i] : def;
@@ -499,10 +568,20 @@ static void control_sequence(uint8_t final) {
     int n = param(0, 1);
 
     if (private_seq) {
-        // ?25h / ?25l: show or hide the cursor; anything else is ignored
+        // ?25h / ?25l: show or hide the cursor
         if ((params[0] == 25) && ((final == 'h') || (final == 'l'))) {
             cursor_enabled = (final == 'h');
         }
+        // ?1049h / ?1049l (and the older ?47, ?1047): the alternate screen
+        else if ((params[0] == 1049) || (params[0] == 1047) || (params[0] == 47)) {
+            if (final == 'h') {
+                enter_alternate();
+            }
+            else if (final == 'l') {
+                leave_alternate();
+            }
+        }
+        // Anything else is ignored
         return;
     }
 
@@ -743,6 +822,13 @@ void acrtc_term_start(void) {
         built = YES;
     }
 
+    // A program's screen left behind ("video init" after a break, say): the text back
+    if (alternate) {
+        alternate = NO;
+        memcpy(cells, main_cells, sizeof(cells));
+        cursor_enabled = main_cursor_enabled;
+    }
+
     active = YES;
     busy = NO;
     state = ST_NORMAL;
@@ -772,6 +858,21 @@ void acrtc_term_putc(int ch) {
     busy = YES;
     hide_cursor();
     output((uint8_t)ch);
+    busy = NO;
+}
+
+/*
+ * A program has ended. If it left the console on the alternate screen
+ * (broken off, or crashed, before it could put it back), put it back.
+ */
+void acrtc_term_program_ended(pid_t pid) {
+    if (!active || busy || !alternate || (alternate_owner != pid)) {
+        return;
+    }
+    busy = YES;
+    hide_cursor();
+    state = ST_NORMAL;
+    leave_alternate();
     busy = NO;
 }
 

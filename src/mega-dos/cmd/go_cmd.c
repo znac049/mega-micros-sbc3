@@ -136,6 +136,11 @@ static int do_the_business(uint32_t entry, int argc, char *argv[]) {
     program_running = NO;
     program_traps = 0;
 
+    // If it took the screen (ESC [ ? 1049 h) and didn't give it back, give it back
+    if (acrtc3_present) {
+        acrtc_term_program_ended(current_program_pid);
+    }
+
     for (int i=0; i<STACK_GUARD_LONGS; i++) {
         if (stack[i] != STACK_GUARD_FILL) {
             printk("\n*** The program used all, or nearly all, of its %u byte stack (link it with -z stack-size=<bytes> for more)\n",

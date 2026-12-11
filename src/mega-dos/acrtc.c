@@ -225,6 +225,11 @@ static void palette_init(void) {
     }
 }
 
+// The console's colours back (after a program has loaded its own)
+void acrtc_palette_reset(void) {
+    palette_init();
+}
+
 static void crtc_init(void) {
     /* Abort: stops drawing and empties the FIFOs */
     reg_write(AR_CCR, ACRTC_CCR_ABT);
