@@ -6,11 +6,9 @@
  * Mega-DOS port of ShowPCX for the ACRTC-2, by Rob Gowin
  * (https://github.com/codesmythe/ShowPCX_ACRTC).
  *
- *   showpcx [-i] [-r] FILE[.PCX]
+ *   showpcx [-i] FILE[.PCX]
  *
  *   -i   print what the file's header says
- *   -r   the other order of pixels in a word (if the picture comes out
- *        jumbled in groups of four pixels)
  *
  * The screen is 640 x 480 in 16 colours. A smaller picture is shown in the
  * middle; a bigger one has its middle shown. A picture of 256 colours is
@@ -36,9 +34,8 @@ static uint8_t screen_pixels[SCREEN_WIDTH];
 
 static void usage(const char *name)
 {
-    fprintf(stderr, "Usage: %s [-i] [-r] FILE[.PCX]\n", name);
+    fprintf(stderr, "Usage: %s [-i] FILE[.PCX]\n", name);
     fprintf(stderr, "  -i  print the file's header\n");
-    fprintf(stderr, "  -r  the other order of pixels in a word\n");
     exit(1);
 }
 
@@ -109,7 +106,7 @@ static const char *choose_colours(void)
 }
 
 /* The picture onto the screen: in the middle, or its middle */
-static const char *draw(int reverse)
+static const char *draw(void)
 {
     const int x_off = (SCREEN_WIDTH - pcx.width) / 2;      /* < 0: wider than the screen */
     const int y_off = (SCREEN_HEIGHT - pcx.height) / 2;
@@ -141,7 +138,7 @@ static const char *draw(int reverse)
             }
         }
 
-        problem = screen_line(screen_pixels, reverse);
+        problem = screen_line(screen_pixels);
         if (problem != NULL) {
             return problem;
         }
@@ -154,14 +151,12 @@ int main(int argc, char **argv)
 {
     const char *path = NULL;
     const char *problem;
-    int info = 0, reverse = 0;
+    int info = 0;
     char key;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-i") == 0) {
             info = 1;
-        } else if (strcmp(argv[i], "-r") == 0) {
-            reverse = 1;
         } else if ((argv[i][0] == '-') || (path != NULL)) {
             usage(argv[0]);
         } else {
@@ -209,7 +204,7 @@ int main(int argc, char **argv)
     /* The picture, until a key is pressed (or anything goes wrong) */
     problem = screen_begin(screen_palette);
     if (problem == NULL) {
-        problem = draw(reverse);
+        problem = draw();
         if (problem == NULL) {
             (void)read(0, &key, 1);
         }

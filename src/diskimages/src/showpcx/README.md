@@ -18,8 +18,7 @@ What changed from ShowPCX 0.0.4:
   use most. Bigger pictures than the screen have their middle shown
   (ShowPCX's line buffer overflowed), and smaller ones are centred.
 - Every wait on the card has a limit.
-- libmega instead of libcmini; `-i` prints the header and `-r` swaps the
-  order of the pixels in a word.
+- libmega instead of libcmini, and `-i` prints the header.
 
 The files: `showpcx.c` (the program), `pcx.c` (reading PCX files) and
 `acrtc.c` (drawing on the card; `screen.h` is all the rest sees of it).

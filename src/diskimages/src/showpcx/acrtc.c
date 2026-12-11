@@ -145,16 +145,12 @@ const char *screen_begin(const PaletteEntry palette[16])
     return NULL;
 }
 
-const char *screen_line(const uint8_t *pixels, int reverse)
+const char *screen_line(const uint8_t *pixels)
 {
     for (int i = 0; i < SCREEN_WIDTH; i += 4) {
-        uint16_t word;
+        /* Four pixels a word, the leftmost in its low 4 bits (as on the ACRTC-2) */
+        const uint16_t word = (uint16_t)(pixels[i+3] << 12 | pixels[i+2] << 8 | pixels[i+1] << 4 | pixels[i]);
 
-        if (reverse) {
-            word = (uint16_t)(pixels[i] << 12 | pixels[i+1] << 8 | pixels[i+2] << 4 | pixels[i+3]);
-        } else {
-            word = (uint16_t)(pixels[i+3] << 12 | pixels[i+2] << 8 | pixels[i+1] << 4 | pixels[i]);
-        }
         if (!cwrite(word)) {
             return "the video card stopped taking the picture";
         }

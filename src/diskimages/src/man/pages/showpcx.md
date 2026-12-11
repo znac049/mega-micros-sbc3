@@ -3,7 +3,7 @@
 ## Synopsis
 
 ```
-showpcx [-i] [-r] <file>[.PCX]
+showpcx [-i] <file>[.PCX]
 ```
 
 ## Description
@@ -28,7 +28,6 @@ and a ROM that understands `ESC [ ?1049h` (see the **megados** manual).
 | Option | |
 |---|---|
 | `-i` | print what the file's header says, too |
-| `-r` | the other order of the pixels in each 16-bit word of video memory: try it if the picture comes out jumbled in groups of four pixels |
 
 ## Making pictures
 

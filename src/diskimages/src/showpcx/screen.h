@@ -23,10 +23,10 @@ const char *screen_begin(const PaletteEntry palette[16]);
 
 /*
  * The next of the SCREEN_HEIGHT lines, top first: SCREEN_WIDTH colour
- * numbers, 0-15. reverse: the other order of the pixels in a word.
+ * numbers, 0-15.
  * NULL, or what went wrong.
  */
-const char *screen_line(const uint8_t *pixels, int reverse);
+const char *screen_line(const uint8_t *pixels);
 
 /* Wait for the drawing to finish. NULL, or what went wrong. */
 const char *screen_finish(void);
