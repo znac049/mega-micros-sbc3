@@ -32,7 +32,11 @@ CURSES_DIR   = src/curses
 DISKS_DIR    = src/diskimages
 MONITOR_DIR  = src/mega-dos
 
-.PHONY: all lib programs images monitor clean rebuild scp
+RELEASE_HOST = 116.203.100.156
+RELEASE_USER = bob
+RELEASE_DIR  = /var/www/otterwiki/app-data/repository/downloads
+
+.PHONY: all lib programs images monitor clean rebuild scp release
 
 all: monitor images
 
@@ -52,6 +56,9 @@ monitor: lib programs
 
 scp: lib programs
 	$(MAKE) -C $(MONITOR_DIR) scp
+
+release: programs monitor
+	./release.py --user ${RELEASE_USER} --host ${RELEASE_HOST} --dir ${RELEASE_DIR}
 
 clean:
 	$(MAKE) -C $(MONITOR_DIR) clean
