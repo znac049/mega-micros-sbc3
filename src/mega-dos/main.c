@@ -62,6 +62,8 @@ static command_t commands[] = {
     {"chmod",       0, COMMAND, {handle_chmod_command},     VEC},
     {"copy",        0, COMMAND, {handle_copy_command},      VEC},
     {"cls",         0, COMMAND, {handle_cls_cmd},       VEC},
+    {"color",       0, COMMAND, {handle_color_command}, VEC},
+    {"colour",      0, ALIAS,   {.cmd = "color"},           VEC},
     {"dir",         0, COMMAND, {handle_dir_command},       VEC},
     {"disassemble", 3, COMMAND, {handle_disasm_command},    VEC},
     {"e2test",      0, COMMAND, {handle_e2test_command},    VEC},
@@ -172,6 +174,7 @@ static void print_help(void) {
     printk("  cftest <drive> <sector>\n");
     printk("  chmod <octal mode> <file> ...\n");
     printk("  cls\n");
+    printk("  color [<foreground> [<background>]]\n");
     printk("  e2test <mount>\n");
     printk("  echo [-n] [<word> ...]\n");
     printk("  eject [cf0|cf1]\n");

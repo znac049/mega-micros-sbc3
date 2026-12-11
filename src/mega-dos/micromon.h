@@ -171,6 +171,9 @@ void handle_cftest_command(int argc, char *argv[]);
 // cls_cmd.c
 void handle_cls_cmd(int argc, char *argv[]);
 
+// color_cmd.c
+void handle_color_command(int argc, char *argv[]);
+
 
 // cpu.c
 int measure_cpu_clock(void);

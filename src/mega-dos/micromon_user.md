@@ -154,6 +154,24 @@ cls
 Simply clears the screen and returns the cursor to the home position.
 
 
+### color - the console's colours
+__Aliases__: **colour**
+#### Synopsis
+```
+color [<foreground> [<background>]]
+```
+#### Details
+Sets the colours text is written in, as numbers from 0 to 15; without a background, it stays as it is. On its own, says what they are. They can't be the same.
+
+| | | | |
+| --- | --- | --- | --- |
+| 0 black | 1 blue | 2 green | 3 cyan |
+| 4 red | 5 magenta | 6 brown | 7 light grey |
+| 8 dark grey | 9 light blue | 10 light green | 11 light cyan |
+| 12 light red | 13 light magenta | 14 yellow | 15 white |
+
+On the screen (the ACRTC-3), everything already on it changes to the new colours, and they're the ones text goes back to when a program resets its colours (`ESC [ 0 m`) or clears the screen; they last until the board is reset, so **color** can go in **/rom0/etc/rc** or a profile. The default is 7 on 0. On a serial terminal, the colours are asked for with an ANSI escape sequence: the text already there stays as it was, and a program that resets its colours puts the terminal's own back.
+
 ### dcache - control the data cache
 #### Synopsis
 ```

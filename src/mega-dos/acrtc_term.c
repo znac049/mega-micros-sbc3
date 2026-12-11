@@ -71,9 +71,12 @@ SOFTWARE.
 #define SCREEN_WORDS    (ROW_WORDS * TERM_ROWS)
 #define VRAM_WORDS      0x40000UL               // 512KB
 
-/* Default colours (CGA numbers): light grey on black */
-#define DEFAULT_FG      7
-#define DEFAULT_BG      0
+/* Default colours (CGA numbers): light grey on black, until the color command changes them */
+#define DEFAULT_FG      default_fg
+#define DEFAULT_BG      default_bg
+#define INITIAL_FG      7
+#define INITIAL_BG      0
+static uint8_t default_fg = INITIAL_FG, default_bg = INITIAL_BG;
 
 /* The ACRTC's direct registers, commands and drawing parameter registers */
 #define AR_FIFO         0x00
@@ -143,7 +146,7 @@ static bool_t wrap_pending;     // at the right margin: wrap before the next
 static bool_t cursor_enabled = YES;
 static bool_t cursor_drawn;
 
-static uint8_t fg = DEFAULT_FG, bg = DEFAULT_BG;
+static uint8_t fg = INITIAL_FG, bg = INITIAL_BG;
 static bool_t bold, reverse;
 static uint8_t attr;            // the effective attribute for new characters
 
@@ -928,6 +931,39 @@ void acrtc_term_stop(void) {
 
 bool_t acrtc_term_active(void) {
     return active;
+}
+
+/*
+ * The color command: the colours text is drawn in when nothing (SGR) says
+ * otherwise. Everything on the screen is put in them, as DOS's COLOR does.
+ */
+void acrtc_term_set_colours(uint8_t new_fg, uint8_t new_bg) {
+    const uint8_t attr = (uint8_t)(((new_bg & 0x0f) << 4) | (new_fg & 0x0f));
+
+    default_fg = new_fg & 0x0f;
+    default_bg = new_bg & 0x0f;
+    if (!active || busy) {
+        return;
+    }
+
+    busy = YES;
+    hide_cursor();
+    fg = default_fg;
+    bg = default_bg;
+    bold = reverse = NO;
+    update_attr();
+    for (int row = 0; row < TERM_ROWS; row++) {
+        for (int col = 0; col < TERM_COLS; col++) {
+            cells[row][col].attr = attr;
+        }
+    }
+    redraw_all();
+    busy = NO;
+}
+
+void acrtc_term_get_colours(uint8_t *f, uint8_t *b) {
+    *f = default_fg;
+    *b = default_bg;
 }
 
 /* A character written to the console */
