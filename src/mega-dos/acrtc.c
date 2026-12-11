@@ -499,6 +499,14 @@ void handle_video_command(int argc, char *argv[]) {
             printk("  %-32s %5ld ms  %6ld a second\n", ways[i], ms[i],
                    (ms[i] > 0) ? (chars * 1000L) / ms[i] : 0L);
         }
+
+        long status_ns, word_ns;
+
+        acrtc_term_speed_parts(&status_ns, &word_ns);
+        if (status_ns >= 0) {
+            printk("  a status read                    %ld.%02ld us\n", status_ns / 1000, (status_ns % 1000) / 10);
+            printk("  a FIFO word, no drawing          %ld.%02ld us\n", word_ns / 1000, (word_ns % 1000) / 10);
+        }
         return;
     }
 

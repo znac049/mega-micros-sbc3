@@ -981,6 +981,42 @@ static void write_cells(int row, int col, int n) {
     }
 }
 
+/*
+ * "video speed", what the bus and the card cost on their own: the
+ * microseconds for each of SPEED_COUNT reads of the status register, and
+ * for each of SPEED_COUNT words through the FIFO that only set a register
+ * (the pattern pointer, set for every character anyway) - no drawing
+ */
+#define SPEED_COUNT 20000L
+
+void acrtc_term_speed_parts(long *status_ns, long *word_ns) {
+    volatile uint8_t sink = 0;
+    uint32_t start;
+
+    *status_ns = *word_ns = -1;
+    if (!active || busy) {
+        return;
+    }
+    busy = YES;
+    wait_status(ACRTC_SR_CED | ACRTC_SR_WFE);
+
+    start = bios_ticks();
+    for (long n = 0; n < SPEED_COUNT; n++) {
+        sink += TERM_STATUS();
+    }
+    *status_ns = (long)(bios_ticks() - start) * 1000000L / SPEED_COUNT;
+
+    start = bios_ticks();
+    for (long n = 0; n < SPEED_COUNT / 2; n++) {
+        wpr(PR_PATTERN_PTR, 0);
+    }
+    wait_status(ACRTC_SR_CED | ACRTC_SR_WFE);
+    *word_ns = (long)(bios_ticks() - start) * 1000000L / SPEED_COUNT;
+
+    (void)sink;
+    busy = NO;
+}
+
 static const char speed_text[] = "The quick brown fox jumps over the lazy dog: 0123456789. ";
 
 static uint8_t speed_char(int row, int col) {
