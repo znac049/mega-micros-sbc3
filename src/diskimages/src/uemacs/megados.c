@@ -14,9 +14,14 @@
  * for the curses programs; "set LINES 30" uses all of the ACRTC-3 screen.
  *
  * Only sequences the console understands are used: moving the cursor,
- * erasing, inserting and deleting lines (for scrolling), reverse video,
- * and the alternate screen (ESC [ ?1049h / l), so the console's text is
- * back when the editor ends.
+ * erasing, reverse video, and the alternate screen (ESC [ ?1049h / l), so
+ * the console's text is back when the editor ends.
+ *
+ * No scrolling (term.t_scroll is NULL): the console has no scrolling
+ * region, and making one from deleting and inserting lines moves the
+ * mode line up the screen and back, and on the ACRTC-3 each line deleted
+ * or inserted redraws the screen below it. Without it, the display just
+ * writes the lines that changed.
  */
 
 #ifdef __MEGA_DOS__
@@ -66,9 +71,6 @@ static void mdeeop(void);
 static void mdbeep(void);
 static void mdrev(int state);
 static int mdcres(char *res);
-#if SCROLLCODE
-static void mdscroll(int from, int to, int howmany);
-#endif
 
 struct terminal term = {
     MAXROW,
@@ -94,7 +96,7 @@ struct terminal term = {
     mdrev,
     mdcres
 #if SCROLLCODE
-    , mdscroll
+    , NULL                      /* no scrolling: see the top of the file */
 #endif
 };
 
@@ -307,41 +309,6 @@ static int mdcres(char *res)
     return TRUE;                /* the resolution can't change */
 }
 
-#if SCROLLCODE
-/*
- * Move lines from..from+howmany-1 to to..: the console has no scrolling
- * region, so delete lines where they go away and insert them where they
- * come in (as tcap.c does with dl and al)
- */
-static void mdscroll(int from, int to, int howmany)
-{
-    int i;
-
-    if (to == from) {
-        return;
-    }
-    if (to < from) {
-        mdmove(to, 0);
-        for (i = from - to; i > 0; i--) {
-            put_str("\033[M");
-        }
-        mdmove(to + howmany, 0);
-        for (i = from - to; i > 0; i--) {
-            put_str("\033[L");
-        }
-    }
-    else {
-        mdmove(from + howmany, 0);
-        for (i = to - from; i > 0; i--) {
-            put_str("\033[M");
-        }
-        mdmove(from, 0);
-        for (i = to - from; i > 0; i--) {
-            put_str("\033[L");
-        }
-    }
-}
-#endif
 
 #else
 typedef void _pedantic_empty_translation_unit;

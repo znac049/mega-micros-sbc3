@@ -152,6 +152,15 @@ static bool_t main_bold, main_reverse, main_cursor_enabled;
 /* The colours in the ACRTC's colour registers, or -1 if not known */
 static int cur_ink = -1, cur_paper = -1;
 
+/*
+ * What's in the ACRTC for drawing characters: the glyph in its pattern
+ * RAM (-1: not known), and whether its pattern start and end registers
+ * are set (drawing moves only the pattern pointer). Forgotten whenever
+ * someone else may have drawn on the card.
+ */
+static int loaded_glyph = -1;
+static bool_t pattern_set;
+
 /* Escape sequences */
 typedef enum { ST_NORMAL, ST_ESC, ST_CSI } parse_state_t;
 
@@ -247,7 +256,18 @@ static void clear_span(int row, int from, int to, uint8_t colour) {
     put((uint16_t)-(CELL_H - 1));
 }
 
-/* Draw one character cell from the copy of the screen */
+/* Forget what we know is in the ACRTC (someone else may have drawn) */
+static void forget_card_state(void) {
+    cur_ink = cur_paper = -1;
+    loaded_glyph = -1;
+    pattern_set = NO;
+}
+
+/*
+ * Draw one character cell from the copy of the screen. A character is
+ * the glyph in the pattern RAM drawn with PTN; a space is just the cell
+ * filled with its background (CLR), which is far less work for the card.
+ */
 static void draw_cell(int row, int col, bool_t inverse) {
     cell_t *c = &cells[row][col];
     uint8_t ink = c->attr & 0x0f;
@@ -258,6 +278,11 @@ static void draw_cell(int row, int col, bool_t inverse) {
         uint8_t t = ink;
         ink = paper;
         paper = t;
+    }
+
+    if (c->ch == ' ') {
+        clear_span(row, col, col + 1, paper);
+        return;
     }
 
     if (ink != cur_ink) {
@@ -273,19 +298,59 @@ static void draw_cell(int row, int col, bool_t inverse) {
     put(col * CELL_W);
     put((uint16_t)-(row * CELL_H));
 
-    // The pattern pointers, as Steve's monitor sets them for each character
+    /*
+     * The pattern pointers, as Steve's monitor sets them: drawing moves
+     * the pointer, so that's set for each character; the start and end
+     * stay as they are, so they're set once
+     */
     wpr(PR_PATTERN_PTR, 0);
-    wpr(PR_PATTERN_START, 0);
-    wpr(PR_PATTERN_END, PATTERN_END);
+    if (!pattern_set) {
+        wpr(PR_PATTERN_START, 0);
+        wpr(PR_PATTERN_END, PATTERN_END);
+        pattern_set = YES;
+    }
 
-    put(CMD_WPTN);
-    put(CELL_W);
-    for (int i = 0; i < CELL_W; i++) {
-        put(g[i]);
+    // The glyph, unless it's the one already in the pattern RAM
+    if (loaded_glyph != c->ch) {
+        put(CMD_WPTN);
+        put(CELL_W);
+        for (int i = 0; i < CELL_W; i++) {
+            put(g[i]);
+        }
+        loaded_glyph = c->ch;
     }
 
     put(CMD_PTN);
     put(PTN_SIZE);
+}
+
+/*
+ * Draw a row's cells from..end-1: characters one by one, but each run of
+ * spaces in one background colour as one fill. Spaces in skip_bg (-1:
+ * none) are left alone (the row's already that colour).
+ */
+static void draw_span(int row, int from, int end, int skip_bg) {
+    int col = from;
+
+    while (col < end) {
+        if (cells[row][col].ch == ' ') {
+            uint8_t run_bg = cells[row][col].attr >> 4;
+            int run_end = col + 1;
+
+            while ((run_end < end) && (cells[row][run_end].ch == ' ') &&
+                   ((cells[row][run_end].attr >> 4) == run_bg)) {
+                run_end++;
+            }
+            if (run_bg != skip_bg) {
+                clear_span(row, col, run_end, run_bg);
+            }
+            col = run_end;
+        }
+        else {
+            draw_cell(row, col, NO);
+            col++;
+        }
+    }
 }
 
 /* Redraw a row from column `from` on (blank cells by clearing) */
@@ -298,22 +363,14 @@ static void redraw_row(int row, int from) {
            ((cells[row][end - 1].attr >> 4) == row_bg)) {
         end--;
     }
-    for (int col = from; col < end; col++) {
-        draw_cell(row, col, NO);
-    }
+    draw_span(row, from, end, -1);
     clear_span(row, end, TERM_COLS, row_bg);
 }
 
 static void redraw_all(void) {
     clear_rows(0, TERM_ROWS, DEFAULT_BG);
     for (int row = 0; row < TERM_ROWS; row++) {
-        for (int col = 0; col < TERM_COLS; col++) {
-            cell_t *c = &cells[row][col];
-
-            if ((c->ch != ' ') || ((c->attr >> 4) != DEFAULT_BG)) {
-                draw_cell(row, col, NO);
-            }
-        }
+        draw_span(row, 0, TERM_COLS, DEFAULT_BG);
     }
 }
 
@@ -403,9 +460,12 @@ static void put_char(uint8_t ch) {
         line_feed();
     }
 
-    cells[cy][cx].ch = ch;
-    cells[cy][cx].attr = attr;
-    draw_cell(cy, cx, NO);
+    // Already on the screen (a program redrawing what's there): nothing to do
+    if ((cells[cy][cx].ch != ch) || (cells[cy][cx].attr != attr)) {
+        cells[cy][cx].ch = ch;
+        cells[cy][cx].attr = attr;
+        draw_cell(cy, cx, NO);
+    }
 
     if (cx == TERM_COLS - 1) {
         wrap_pending = YES;
@@ -549,7 +609,7 @@ static void leave_alternate(void) {
     reverse = main_reverse;
     cursor_enabled = main_cursor_enabled;
     update_attr();
-    cur_ink = cur_paper = -1;   // a program may have changed the colour registers
+    forget_card_state();        // a program may have drawn on the card
 
     TERM_REG_WRITE(AR_FIFO, 0);
     base = 0;
@@ -833,7 +893,7 @@ void acrtc_term_start(void) {
     busy = NO;
     state = ST_NORMAL;
     cursor_drawn = NO;
-    cur_ink = cur_paper = -1;
+    forget_card_state();
     base = 0;
 
     TERM_REG_WRITE(AR_FIFO, 0);         // the address register on the FIFO
@@ -874,6 +934,45 @@ void acrtc_term_program_ended(pid_t pid) {
     state = ST_NORMAL;
     leave_alternate();
     busy = NO;
+}
+
+/*
+ * "video speed": a screenful of text (all but the last row, which is for
+ * the answer), drawn on a clear screen and timed until the card has
+ * finished. Returns the milliseconds, and the characters in *chars; or -1
+ * if the screen isn't in use.
+ */
+long acrtc_term_speed_test(int *chars) {
+    static const char text[] = "The quick brown fox jumps over the lazy dog: 0123456789. ";
+    uint32_t start;
+    long ms;
+    int n = 0;
+
+    if (!active || busy) {
+        return -1;
+    }
+    busy = YES;
+    hide_cursor();
+    clear_screen();
+    wait_status(ACRTC_SR_CED | ACRTC_SR_WFE);
+
+    start = bios_ticks();
+    for (int row = 0; row < TERM_ROWS - 1; row++) {
+        move_to(row, 0);
+        for (int col = 0; col < TERM_COLS; col++) {
+            put_char((uint8_t)text[(row * 7 + col) % (sizeof(text) - 1)]);
+            n++;
+        }
+    }
+    wait_status(ACRTC_SR_CED | ACRTC_SR_WFE);
+    ms = (long)(bios_ticks() - start);
+
+    move_to(TERM_ROWS - 1, 0);
+    wrap_pending = NO;
+    busy = NO;
+
+    *chars = n;
+    return ms;
 }
 
 /* The console is waiting for input: show the cursor */

@@ -79,10 +79,12 @@ build for other systems:
 - `estruct.h`: Mega-DOS's settings, first: m68k-linux-gnu-gcc defines
   `__linux__` and `__unix__`, so the guesses after them would say UNIX.
 - `megados.c` (new): the screen and keyboard. Output is buffered and
-  written to the console, using only sequences it understands (inserting
-  and deleting lines to scroll, as there's no scrolling region) and the
+  written to the console, using only sequences it understands, and the
   alternate screen (`ESC [ ?1049h`); reverse video is sent only when it
-  changes. Input waits 100ms after an Escape for a `[`, so Escape on its
+  changes. The terminal isn't asked to scroll: the console has no
+  scrolling region, and making one from deleting and inserting lines
+  moved the mode line about, slowly on the ACRTC-3, so the display writes
+  the lines that change instead. Input waits 100ms after an Escape for a `[`, so Escape on its
   own is still Meta. `termio.c`, `posix.c` and `tcap.c` aren't built.
 - `input.c`: file name completion lists the directory itself, with
   `opendir()`, instead of asking the shell to `echo name*` into a file.

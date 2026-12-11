@@ -471,11 +471,26 @@ static void measure(void) {
  * video console on|off   the console on the screen (input from SER2, errors
  *                        to SER1), or on SER1 (errors on the screen), as
  *                        the ACRTC MODE jumper chooses at startup
+ * video speed            how fast the screen draws text
  */
 void handle_video_command(int argc, char *argv[]) {
     if (!acrtc3_present) {
         command_failed();
         printk("There's no ACRTC3 card\n");
+        return;
+    }
+
+    if ((argc == 2) && (strcmp(argv[1], "speed") == 0)) {
+        int chars;
+        long ms = acrtc_term_speed_test(&chars);
+
+        if (ms < 0) {
+            command_failed();
+            printk("video speed: the screen isn't in use\n");
+            return;
+        }
+        printk("%d characters in %ld ms: %ld characters a second\n",
+               chars, ms, (ms > 0) ? (chars * 1000L) / ms : 0L);
         return;
     }
 
@@ -494,7 +509,7 @@ void handle_video_command(int argc, char *argv[]) {
     if (argc >= 2) {
         if (strcmp(argv[1], "init") != 0 || argc > 3) {
             command_failed();
-            printk("Usage: video [init [dual|single] | console on|off]\n");
+            printk("Usage: video [init [dual|single] | console on|off | speed]\n");
             return;
         }
         if (argc == 3) {
