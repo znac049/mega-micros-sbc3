@@ -43,7 +43,8 @@ SOFTWARE.
  * each PS/2 key to the ST key in the same place), so turning them into
  * characters needs a layout: UK (the default) or US. PS/2 keys the ST
  * doesn't have: F11 and F12 come as Help and Undo, Page Up, Page Down and
- * End as $49, $51 and $4F; Pause/Break, and Menu, send nothing useful.
+ * End as $49, $51 and $4F, and Pause/Break as $46 (the PC's code for Break;
+ * KEMOJO's older firmware sends nothing for it). Menu sends nothing useful.
  */
 
 #include <stddef.h>
@@ -94,6 +95,7 @@ static bool_t shift_l, shift_r, ctrl, alt, caps;
 #define SC_PGDN         0x51
 #define SC_INSERT       0x52
 #define SC_DELETE       0x53
+#define SC_BREAK        0x46    // Pause/Break on a PS/2 keyboard (KEMOJO)
 #define SC_UNDO         0x61    // F12 on a PS/2 keyboard
 #define SC_HELP         0x62    // F11
 #define SC_LAST         0x72
@@ -202,6 +204,13 @@ static void ikbd_key(uint8_t code) {
         case SC_INSERT: put_str("\033[2~"); return;
         case SC_HELP:   put_str("\033[23~"); return;     // as F11
         case SC_UNDO:   put_str("\033[24~"); return;     // as F12
+
+        case SC_BREAK:
+            // Pause/Break, with or without Ctrl: a break, if the keyboard is the console
+            if (console_in == CON_SER2) {
+                break_received();
+            }
+            return;
 
         case SC_DELETE:
             // Ctrl-Alt-Delete: a break, if the keyboard is the console

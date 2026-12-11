@@ -10,6 +10,7 @@ It is written predominantly in C with a minimal amount of assembly language.
   - Detects the amount of memory
   - Detects which duart variant is being used and if it is being overclocked.
 - Allows memory to be inspected and edited
+- A command line that can be edited, with a history of the commands typed and Tab completion
 - Allows programs to be loaded and then run via serial port, in [Motorola S-Record format](https://en.wikipedia.org/wiki/Motorola_S-record)
 - Provides a number of bios/system calls for the user program which provide many low level system access, including:
   - Both serial ports
@@ -44,7 +45,7 @@ SER2 starts at 230400 baud, for the network bridge; `ser2 baud <rate>` sets it f
 ### The keyboard
 Two jumpers connect SER2 either to the USB2 connector or to the board's keyboard controller: an ATmega328 that makes a PS/2 keyboard (and mouse) look like an Atari ST keyboard (an IKBD), running [KEMOJO](https://github.com/codesmythe/KEMOJO)'s firmware. The monitor can't see those jumpers, so at startup it asks: it sets SER2 to 9600 baud and sends the IKBD reset command (`$80 $01`). If the answer (`$F1`) comes back, it prints **Keyboard controller on SER2**, turns the mouse and joysticks off and leaves SER2 at 9600. Otherwise SER2 goes back to its usual speed. A terminal on USB2 may see a couple of stray characters while the monitor asks.
 
-With the keyboard controller there, what it sends (which key went down or came up) is turned into characters as it arrives, so `//ser2`, and the console when its input is SER2, read as a terminal's keyboard would: ASCII, Return as CR, Backspace as BS, and VT100 sequences for the cursor keys (`ESC [ A`-`D`), Home and End (`ESC [ H`, `ESC [ F`), Page Up and Page Down (`ESC [ 5~`, `ESC [ 6~`), Insert and Delete (`ESC [ 2~`, `ESC [ 3~`) and F1-F12 (`ESC O P`-`S`, `ESC [ 15~`... `ESC [ 24~`). Shift, Ctrl, Caps Lock and Alt (which puts an `ESC` in front) work as usual. **Ctrl-Alt-Delete** is a break when the keyboard is the console's input. Num Lock, Scroll Lock, Pause/Break and the Windows and Menu keys do nothing. The layout is UK (`£` on Shift-3, `#` and `~` by Return), or US with **keyboard us**. See [keyboard](#keyboard---the-keyboard-controller-on-ser2).
+With the keyboard controller there, what it sends (which key went down or came up) is turned into characters as it arrives, so `//ser2`, and the console when its input is SER2, read as a terminal's keyboard would: ASCII, Return as CR, Backspace as BS, and VT100 sequences for the cursor keys (`ESC [ A`-`D`), Home and End (`ESC [ H`, `ESC [ F`), Page Up and Page Down (`ESC [ 5~`, `ESC [ 6~`), Insert and Delete (`ESC [ 2~`, `ESC [ 3~`) and F1-F12 (`ESC O P`-`S`, `ESC [ 15~`... `ESC [ 24~`). Shift, Ctrl, Caps Lock and Alt (which puts an `ESC` in front) work as usual. **Pause/Break** (with or without Ctrl) and **Ctrl-Alt-Delete** are a break when the keyboard is the console's input; Pause/Break needs KEMOJO firmware that sends it (as `$46`). Num Lock, Scroll Lock and the Windows and Menu keys do nothing. The layout is UK (`£` on Shift-3, `#` and `~` by Return), or US with **keyboard us**. See [keyboard](#keyboard---the-keyboard-controller-on-ser2).
 
 ### Startup scripts
 Once the disks are mounted, and before the prompt, the monitor runs these scripts, if they're there:
@@ -60,6 +61,27 @@ PATH=/cf0a/bin:/rom0/bin:.
 cd $HOME
 ```
 A card put in later doesn't have its profile run.
+
+## The command line
+The line being typed at the prompt can be edited, with the keys a VT100 or xterm terminal sends (and the keyboard controller's keys, which are turned into the same):
+
+| Key | Does |
+| --- | --- |
+| Left, Right (or Ctrl-B, Ctrl-F) | move a character |
+| Alt-B, Alt-F (or `ESC b`, `ESC f`) | move a word |
+| Home, End (or Ctrl-A, Ctrl-E) | go to the start or the end of the line |
+| Backspace (BS or DEL) | delete the character before the cursor |
+| Delete (or Ctrl-D) | delete the character under the cursor |
+| Ctrl-W | delete the word before the cursor |
+| Ctrl-K, Ctrl-U | delete to the end, or to the start, of the line |
+| Up, Down (or Ctrl-P, Ctrl-N) | go back and forward through the commands typed before |
+| Tab | complete a command or file name (see below) |
+| Ctrl-C | give up on the line |
+| Return | run it, wherever the cursor is |
+
+**Tab** completes the word before the cursor. In the first word it's the name of a built-in command or of a program in a directory on **PATH**; anywhere else, or with a `/` in it, the name of a file, a directory, or a device (`//con`, `//ser1`, `//ser2`). Names are matched ignoring case. As much is added as all the names that fit have in common: with only one, the whole name and a space after it (or a `/` after a directory, to go on into it). When nothing can be added, a second Tab lists the names that fit. A space, a quote, a backslash or a wildcard in a name is added with a backslash before it, or inside the quote if the word began with one. Files whose names begin with `.` are only offered when the word does too.
+
+The last 50 commands are kept (not blank ones, or one the same as the command before it); **history** lists them. They're forgotten when the board is reset. Lines from scripts aren't kept. A line longer than the screen is wide wraps, and the cursor can't then be moved back past the wrap, so a long line can only be edited on its last screen line.
 
 ## Monitor Commands
 
@@ -240,6 +262,14 @@ go [ <address> ]
 Transfers control to a user program. If **_<address>_** is omitted, the load address from the last **_load_** command is used.
 
 A running program can be stopped by sending a **break** on the console port (see [Stopping a program](#stopping-a-program)).
+
+### history - list the commands typed
+#### Synopsis
+```
+history [-c]
+```
+#### Details
+Lists the commands typed at the prompt that are kept (see [The command line](#the-command-line)), numbered, the oldest first. **-c** forgets them.
 
 ### icache - control the instruction cache
 #### Synopsis

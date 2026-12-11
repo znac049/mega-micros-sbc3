@@ -55,6 +55,7 @@ void command_failed(void) {
 
 static command_t commands[] = {
     {"help",        2, COMMAND, {print_help},               NONE},
+    {"history",     4, COMMAND, {handle_history_command},   VEC},
     {"cat",         0, COMMAND, {handle_cat_command},       VEC},
     {"cd",          0, COMMAND, {handle_cd_command},        VEC},
     {"cftest",      0, COMMAND, {handle_cftest_command},    VEC},
@@ -179,6 +180,7 @@ static void print_help(void) {
     printk("  dump [<start_address> [<count>]]\n");
     printk("  eval <expression>\n");
     printk("  go <address>]\n");
+    printk("  history [-c]\n");
     printk("  keyboard [probe|on|off|uk|us]\n");
     printk("  load\n");
     printk("  longedit [<address>] [[=] <expr> [, <expr> ...]]\n");
@@ -195,6 +197,13 @@ static void print_help(void) {
     printk("  unset <name> ...\n");
     printk("  wordedit [<address>] [[=] <expr> [, <expr> ...]]\n");
     printk("  quit\n\n");
+}
+
+const char *command_name(unsigned int i) {
+    if (i >= NUM_COMMANDS) {
+        return NULL;
+    }
+    return (commands[i].type == PREFIX) ? "" : commands[i].command;
 }
 
 static command_t *find_command(char *cmd) {
@@ -676,6 +685,7 @@ static void run_startup_scripts(void) {
 void main(void) {
     char cmdline[MAX_LINE];
     char cwd[PATH_MAX];
+    char prompt[PATH_MAX + 4];
 
     setup();
     env_init();
@@ -688,15 +698,10 @@ void main(void) {
             strcpy(cwd, "");
         }
 
-        printk("\r%s# ", cwd);
+        snprintf(prompt, sizeof(prompt), "%s# ", cwd);
 
-        // While waiting for a command, notice CF cards going in or out
-        while (kchar_available() == 0) {
-            console_idle();
-            cf_hotplug_poll();
-        }
-
-        if (kgets(cmdline) != NULL) {
+        // (edit_line notices CF cards going in or out while it waits)
+        if (edit_line(prompt, cmdline, MAX_LINE) != NULL) {
             printk("\r");
 
             // A break that arrived while nothing was running is forgotten

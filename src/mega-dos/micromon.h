@@ -372,6 +372,14 @@ uint32_t peekl(volatile uint32_t *addr, int *err);
 uint32_t pokel(volatile uint32_t *addr, uint32_t val, int *err);
 
 
+// lineedit.c: the prompt's line editor and command history
+char *edit_line(const char *prompt, char *line, int room);
+void handle_history_command(int argc, char *argv[]);
+
+// main.c: built-in command i's name ("" for a prefix such as '?'), NULL after the last
+const char *command_name(unsigned int i);
+
+
 // serial_cmd.c
 void handle_ser_command(int argc, char *argv[]);
 void handle_keyboard_command(int argc, char *argv[]);
