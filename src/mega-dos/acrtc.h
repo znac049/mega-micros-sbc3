@@ -62,4 +62,5 @@ extern bool_t acrtc_console;
 bool_t acrtc_init(void);
 void acrtc_palette_reset(void);
 void handle_video_command(int argc, char *argv[]);
+void handle_palette_command(int argc, char *argv[]);
 

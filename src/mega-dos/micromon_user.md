@@ -320,6 +320,24 @@ mkdir [-p] <directory> [<directory> ...]
 #### Details
 Makes each **_<directory>_**, with permissions 755. The directory it goes in must already exist, unless **-p** is given: then any missing parents are made too, and a directory that's already there isn't an error. The filesystem must be writable, so not the ROM disk.
 
+### palette - the screen's colours
+__Aliases__: **pallette**
+#### Synopsis
+```
+palette [<entry> [<red> <green> <blue>]]
+palette reset
+```
+#### Details
+Changes the RAMDAC's palette on the ACRTC-3: what each of the 16 colours (the numbers **color** takes) looks like on the screen. Red, green and blue are 0 to 255 (or in hex, as `0xff`); the RAMDAC uses the top 6 bits of each, so 0-3 look the same, and so on. The change shows at once, on everything already on the screen in that colour.
+
+On its own, **palette** lists the 16 entries, marking those changed from the CGA colours; with just an entry, it shows that one. **palette reset** puts the CGA colours back.
+
+The palette lasts until the board is reset: it's put back after a program that loaded its own (showpcx, say), and it can go in **/rom0/etc/rc** or a profile. For example, a softer white for the console's text, and a dark blue background:
+```
+palette 7 200 200 190
+palette 0 0 0 40
+```
+
 ### probe
 #### Synopsis
 ```

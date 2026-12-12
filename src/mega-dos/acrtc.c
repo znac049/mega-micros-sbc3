@@ -56,6 +56,7 @@ SOFTWARE.
  */
 
 #include <stddef.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "micromon.h"
@@ -215,19 +216,110 @@ static const uint8_t cga_palette[16][3] = {
     { 0xff, 0x55, 0x55 }, { 0xff, 0x55, 0xff }, { 0xff, 0xff, 0x55 }, { 0xff, 0xff, 0xff },
 };
 
-static void palette_init(void) {
+/*
+ * The palette the console uses: the CGA colours, until the palette command
+ * changes them. 8-bit values; the DAC takes the top 6 bits.
+ */
+static uint8_t palette[16][3];
+static bool_t palette_set = NO;
+
+static void palette_load(void) {
     dac_write(DAC_PIXEL_MASK, 0x0f);
     dac_write(DAC_WRITE_ADDR, 0);
     for (int i = 0; i < 16; i++) {
         for (int c = 0; c < 3; c++) {
-            dac_write(DAC_PALETTE, cga_palette[i][c] >> 2);
+            dac_write(DAC_PALETTE, palette[i][c] >> 2);
         }
     }
+}
+
+static void palette_init(void) {
+    if (!palette_set) {
+        memcpy(palette, cga_palette, sizeof(palette));
+        palette_set = YES;
+    }
+    palette_load();
 }
 
 // The console's colours back (after a program has loaded its own)
 void acrtc_palette_reset(void) {
     palette_init();
+}
+
+static bool_t parse_byte(const char *s, long max, uint8_t *out) {
+    char *end;
+    long n = strtol(s, &end, 0);
+
+    if ((*s == EOS) || (*end != EOS) || (n < 0) || (n > max)) {
+        return NO;
+    }
+    *out = (uint8_t)n;
+    return YES;
+}
+
+static void show_palette_entry(int i) {
+    printk("%2d: %3d %3d %3d%s\n", i, palette[i][0], palette[i][1], palette[i][2],
+           (memcmp(palette[i], cga_palette[i], 3) == 0) ? "" : "  (changed)");
+}
+
+/*
+ * palette                        list the 16 entries
+ * palette <n>                    one of them
+ * palette <n> <red> <green> <blue>   change one (0-255 each)
+ * palette reset                  the CGA colours back
+ */
+void handle_palette_command(int argc, char *argv[]) {
+    uint8_t n, rgb[3];
+
+    if (!acrtc3_present) {
+        command_failed();
+        printk("There's no ACRTC3 card\n");
+        return;
+    }
+    if (!palette_set) {
+        memcpy(palette, cga_palette, sizeof(palette));
+        palette_set = YES;
+    }
+
+    if (argc == 1) {
+        printk("     red green blue\n");
+        for (int i = 0; i < 16; i++) {
+            show_palette_entry(i);
+        }
+        return;
+    }
+
+    if ((argc == 2) && (strcmp(argv[1], "reset") == 0)) {
+        memcpy(palette, cga_palette, sizeof(palette));
+        palette_load();
+        return;
+    }
+
+    if (((argc != 2) && (argc != 5)) || !parse_byte(argv[1], 15, &n)) {
+        command_failed();
+        printk("usage: %s [<entry 0-15> [<red> <green> <blue>]] | reset\n", argv[0]);
+        printk("(red, green and blue 0-255; the RAMDAC uses the top 6 bits)\n");
+        return;
+    }
+
+    if (argc == 2) {
+        show_palette_entry(n);
+        return;
+    }
+
+    for (int c = 0; c < 3; c++) {
+        if (!parse_byte(argv[2 + c], 255, &rgb[c])) {
+            command_failed();
+            printk("%s: '%s' isn't 0 to 255\n", argv[0], argv[2 + c]);
+            return;
+        }
+    }
+    memcpy(palette[n], rgb, 3);
+
+    dac_write(DAC_WRITE_ADDR, n);
+    for (int c = 0; c < 3; c++) {
+        dac_write(DAC_PALETTE, rgb[c] >> 2);
+    }
 }
 
 static void crtc_init(void) {

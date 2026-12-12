@@ -76,6 +76,8 @@ static command_t commands[] = {
     {"memtest",     4, COMMAND, {handle_memtest_command},   VEC},
     {"mkdir",       0, COMMAND, {handle_mkdir_command},     VEC},
     {"mount",       0, COMMAND, {handle_mount_command},     VEC},
+    {"palette",     0, COMMAND, {handle_palette_command},   VEC},
+    {"pallette",    0, ALIAS,   {.cmd = "palette"},         VEC},
     {"probe",       3, COMMAND, {handle_probe_command},     VEC},
     {"pwd",         0, COMMAND, {handle_pwd_command},       VEC},
     {"rename",      3, COMMAND, {handle_rename_command},    VEC},
@@ -190,6 +192,7 @@ static void print_help(void) {
     printk("  memtest [<start> <end> [<passes>]]\n");
     printk("  mkdir [-p] <directory> ...\n");
     printk("  mount [cf0|cf1]\n");
+    printk("  palette [<entry> [<red> <green> <blue>]] | reset\n");
     printk("  probe\n");
     printk("  rm [-f] <file> ...\n");
     printk("  rmdir <directory> ...\n");
