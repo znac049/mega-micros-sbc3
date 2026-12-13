@@ -338,11 +338,6 @@ palette 7 200 200 190
 palette 0 0 0 40
 ```
 
-### probe
-#### Synopsis
-```
-```
-
 ### mount - mount a CF card that's still in
 #### Synopsis
 ```
@@ -978,6 +973,3 @@ Runs **command** as though it had been typed at the prompt: a built-in command, 
 With **vars** NULL, returns the environment the program was given when it started: **_<name>_=_<value>_** strings, ending with NULL. They belong to the monitor, so mustn't be changed. The C library calls this before `main()` to set `environ`, and copies it before the first change.
 
 With **vars** not NULL, tells the monitor that this is now the program's environment, which programs and commands it runs next will get (BIOS_EXEC, BIOS_SYSTEM). `spawnv()` and `system()` do this first, with `environ`.
-
-## Installing the monitor
-

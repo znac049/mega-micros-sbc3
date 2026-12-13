@@ -358,10 +358,6 @@ int test_ram(uint32_t start_addr, uint32_t end_addr);
 void handle_memtest_command(int argc, char *argv[]);
 
 
-// probe_cmd.c
-void handle_probe_command(int argc);
-
-
 // rtc_cmd.c
 void handle_rtc_command(int argc, char *argv[]);
 

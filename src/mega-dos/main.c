@@ -99,7 +99,6 @@ static command_t commands[] = {
     {"mount",       0, COMMAND, {handle_mount_command},     VEC},
     {"palette",     0, COMMAND, {handle_palette_command},   VEC},
     {"pallette",    0, ALIAS,   {.cmd = "palette"},         VEC},
-    {"probe",       3, COMMAND, {handle_probe_command},     VEC},
     {"pwd",         0, COMMAND, {handle_pwd_command},       VEC},
     {"rename",      3, COMMAND, {handle_rename_command},    VEC},
     {"rm",          0, COMMAND, {handle_rm_command},        VEC},
