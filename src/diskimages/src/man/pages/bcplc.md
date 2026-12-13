@@ -10,8 +10,7 @@ bcplc [-c | -S] [-o file] [-Idir] [-Ldir] [-lname] [-s] [-v] [-k]
 ## Description
 
 **bcplc** compiles BCPL programs to 68030 machine code and links them, as
-**cc** does for C. It runs the same tools as the **nbc** script:
-**bcpl2sial** (the BCPL compiler, making Sial), **sial-68k** (Sial to
+**cc** does for C. It runs **bcpl2sial** (the BCPL compiler, making Sial), **sial-68k** (Sial to
 assembler), **vasm** and **vlink**, with the BCPL run-time library,
 **libbcpl.a**. The program runs on its own, without **cintsys**.
 
@@ -74,5 +73,5 @@ loader (`loadseg`) and no CLI.
 
 ## See also
 
-**cc**, **nbc**, **cintsys**; bcpl/README.md and bcpl/native/README.md in
+**cc**, **cintsys**; bcpl/README.md and bcpl/native/README.md in
 the source.

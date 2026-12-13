@@ -25,7 +25,7 @@ SOFTWARE.
 /*
  * bcplc: compiles and links BCPL programs to 68030 machine code on the
  * board, as cc does for C, by running bcpl2sial, sial-68k, vasm and vlink
- * in turn (with spawnv): what the nbc script does, with cc's options.
+ * in turn (with spawnv), with cc's options.
  *
  *   bcplc hello.b                  compile and link to a.out
  *   bcplc -o hello hello.b         ... to hello

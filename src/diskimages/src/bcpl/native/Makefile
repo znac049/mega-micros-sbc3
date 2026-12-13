@@ -9,7 +9,8 @@ endif
 #                      assembler they run on
 #   /bin/bcpl2sial     the BCPL compiler's front end, making Sial
 #   /bin/sial-68k      the translator from Sial to 68030 assembler
-#   /bin/nbc           a script to compile, assemble and link a program
+#
+# bcplc (../../bcplc) runs them, with vasm and vlink, to make a program.
 #
 # The two programs are themselves native BCPL. They, BLIB and DLIB are
 # built from the assembler that sial-68k made from their BCPL sources
@@ -76,18 +77,17 @@ $(OBJ_DIR)/libm/%.o: ../libm/%.c | $(OBJ_DIR)/libm
 $(OBJ_DIR)/libm:
 	$(MKDIR) $@
 
-# Besides bcpl2sial (which stdenv.mk installs): sial-68k and nbc in /bin,
+# Besides bcpl2sial (which stdenv.mk installs): sial-68k in /bin,
 # and libbcpl.a in /lib
 install: install-native
 
 install-native: all
 	@for disk in $(DISKS); do \
 		tree=$(DISK_TREES_DIR)/$$disk; \
-		echo "  sial-68k, nbc -> $$disk/bin, libbcpl.a -> $$disk/lib"; \
+		echo "  sial-68k -> $$disk/bin, libbcpl.a -> $$disk/lib"; \
 		$(MKDIR) $$tree/bin $$tree/lib && \
 		$(CP) $(OBJ_DIR)/sial-68k $$tree/bin/sial-68k && \
 		$(STRIP) $(STRIP_FLAGS) $$tree/bin/sial-68k && \
-		$(CP) nbc $$tree/bin/nbc && \
 		$(STRIP) -g -o $$tree/lib/libbcpl.a $(LIBBCPL) || exit 1; \
 	done
 

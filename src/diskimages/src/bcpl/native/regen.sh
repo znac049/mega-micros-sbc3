@@ -10,7 +10,7 @@
 # translates each source. The headers are the ones in ../cintcode/g.
 #
 # The same can be done on the board, with the Cintcode system there, or
-# with nbc's first two steps.
+# with bcplc -S (which runs bcpl2sial and sial-68k).
 
 set -e
 

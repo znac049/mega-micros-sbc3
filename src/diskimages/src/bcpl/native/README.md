@@ -16,21 +16,22 @@ Cintcode.
 
 ## On the board
 
-The tools disk has `bin/bcpl2sial`, `bin/sial-68k`, `bin/nbc` and
-`lib/libbcpl.a`, beside vasm, vlink and the C library. With it mounted
-as `/cf0`:
+The tools disk has `bin/bcpl2sial`, `bin/sial-68k` and
+`lib/libbcpl.a`, beside vasm, vlink, the C library and `bcplc`, which
+runs them all, as `cc` does for C:
 
-    > nbc hello
+    > bcplc -o hello hello.b
 
-compiles `hello.b` into the program `hello`, leaving `hello.sial`,
-`hello.asm` and `hello.o` beside it. `nbc` is a script, and does:
+compiles `hello.b` into the program `hello` (`man bcplc` has its
+options). With the tools disk mounted as `/cf0`, it does:
 
-    bcpl2sial hello.b to hello.sial
-    sial-68k hello.sial to hello.asm
-    vasm -quiet -Felf -m68030 -o hello.o hello.asm
-    vlink -b elf32m68k -q -T/cf0/lib/program.ld -L/cf0/lib -o hello /cf0/lib/crt0.o hello.o -lbcpl -lmega -lgcc
+    bcpl2sial hello.b to bc0.sial
+    sial-68k bc0.sial to bc1.asm
+    vasm -quiet -Felf -m68030 -o bc2.o bc1.asm
+    vlink -b elf32m68k -q -T/cf0/lib/program.ld -L/cf0/lib -o hello /cf0/lib/crt0.o bc2.o -lbcpl -lmega -lgcc
 
-Its paths assume the tools disk is `/cf0`, as `vcl`'s do.
+and removes the intermediate files (`-k` keeps them; `-S` stops at
+`hello.asm`).
 
 - `bcpl2sial` takes the compiler's options (`bcpl2sial hello.b to
   hello.sial` is the minimum) and finds headers as the compiler does,
@@ -50,7 +51,7 @@ Its paths assume the tools disk is `/cf0`, as `vcl`'s do.
   Mega-DOS program.
 - A program is one file, though it may have several sections. Separately
   compiled files would need their global initialisation routines named
-  and called, which `nbc` and the run time don't do yet.
+  and called, which `bcplc` and the run time don't do yet.
 
 ## How native code works
 
@@ -98,7 +99,6 @@ independent, so nothing needs relocating. The comment at the top of
 | `blib.b` | the Cintcode system's BLIB, but for `clihook`, which sets up the root coroutine and the console streams, and runs `start` in a coroutine, as the CLI would. DLIB is the system's own (`../cintcode/sysb/dlib.b`) |
 | `blib.asm`, `dlib.asm`, `bcpl2sial.asm`, `sial-68k.asm` | made from the BCPL sources by `regen.sh` |
 | `regen.sh` | remakes the `.asm` files, with a BCPL system on the host |
-| `nbc` | the script for the board |
 | `nattest.b` | tests of floating point, coroutines, `SLCT`, `longjump`, files and arguments |
 
 The build uses the `.asm` files as they are, so it needs no BCPL system;
@@ -107,10 +107,10 @@ or `com/sial-68k.b`, run `regen.sh` (see its comments).
 
 ## Testing
 
-`cmpltest` (`../cintcode/com/cmpltest.b`) compiled with `nbc` passes as
+`cmpltest` (`../cintcode/com/cmpltest.b`) compiled with `bcplc` passes as
 under cintsys: 489 tests, with the same 2 GB2312 failures, which come
 from compiling on a big-endian machine (../README.md). Compiled on a
 little-endian machine, it has none. `nattest` reports 60 tests and no
-failures. The native compiler (`com/bcpl.b` compiled with `nbc`) makes
+failures. The native compiler (`com/bcpl.b` compiled with `bcplc`) makes
 byte-for-byte the same Cintcode as the Cintcode compiler, compiling
 itself or `cmpltest`, in a tenth of the time.

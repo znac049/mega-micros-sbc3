@@ -49,21 +49,16 @@ BCPL programs can also be compiled to 68030 machine code, which runs
 about ten times as fast as Cintcode and needs no cintsys. On the tools
 disk, mounted as `/cf0`:
 
-    > nbc hello
+    > bcplc -o hello hello.b
     > hello
     Hello from BCPL on the 68030!
 
-`nbc` (a script, like `vcl` for C) compiles `hello.b` to Sial, the BCPL
-compiler's intermediate code (`bcpl2sial`), translates that to assembler
+`bcplc` (like `cc` for C, with the same options: `-o`, `-c`, `-S`,
+`-I`, `-l`, `-v`, ...) compiles `hello.b` to Sial, the BCPL compiler's
+intermediate code (`bcpl2sial`), translates that to assembler
 (`sial-68k`), assembles it with vasm and links it with vlink against
-`lib/libbcpl.a`, the run-time library. See native/README.md.
-
-`bcplc` does the same, with `cc`'s options (`-o`, `-c`, `-S`, `-I`,
-`-l`, `-v`, ...), and works whatever the tools disk is mounted as:
-
-    > bcplc -o hello hello.b
-
-See `man bcplc`.
+`lib/libbcpl.a`, the run-time library. See `man bcplc` and
+native/README.md.
 
 ## What's here
 
@@ -74,7 +69,7 @@ See `man bcplc`.
 | `INT.h` | the distribution's generated types header, for the 68030 |
 | `megados.c` | what Mega-DOS doesn't provide: clock(), system(), the BCPL environment variable defaults, and stubs for SDL/OpenGL/joystick/extensions |
 | `libm/` | the single-precision maths functions BCPL's floating point uses (sinf, powf, ...), from musl 1.2.6 (MIT licence, libm/COPYRIGHT) |
-| `native/` | native code: the run-time library, the native `bcpl2sial` and `sial-68k`, and `nbc` (native/README.md) |
+| `native/` | native code: the run-time library, and the native `bcpl2sial` and `sial-68k` (native/README.md) |
 | `cintcode/` | the BCPL system, which goes on the disk as `bcpl/`: `cin` (compiled, big-endian Cintcode), `g` (headers), `s` (scripts), and the sources of the system (`sysb`) and commands (`com`) |
 
 The C is under the LGPL (COPYING), as in the distribution.
