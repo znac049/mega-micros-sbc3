@@ -58,6 +58,13 @@ compiler's intermediate code (`bcpl2sial`), translates that to assembler
 (`sial-68k`), assembles it with vasm and links it with vlink against
 `lib/libbcpl.a`, the run-time library. See native/README.md.
 
+`bcplc` does the same, with `cc`'s options (`-o`, `-c`, `-S`, `-I`,
+`-l`, `-v`, ...), and works whatever the tools disk is mounted as:
+
+    > bcplc -o hello hello.b
+
+See `man bcplc`.
+
 ## What's here
 
 | | |
