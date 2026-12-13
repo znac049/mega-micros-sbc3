@@ -53,9 +53,30 @@ void command_failed(void) {
     command_status = NOT_OK;
 }
 
+static void handle_script_keyword(char *cmdline);
+
 static command_t commands[] = {
     {"help",        2, COMMAND, {print_help},               NONE},
     {"history",     4, COMMAND, {handle_history_command},   VEC},
+    {"test",        0, COMMAND, {handle_test_command},      VEC},
+    {"let",         0, COMMAND, {handle_let_command},       VEC},
+    {"not",         0, COMMAND, {handle_not_command},       STR},
+    {"true",        0, COMMAND, {handle_true_command},      VEC},
+    {"false",       0, COMMAND, {handle_false_command},     VEC},
+    {"sleep",       0, COMMAND, {handle_sleep_command},     VEC},
+    {"if",          0, COMMAND, {handle_script_keyword},    STR},
+    {"elif",        0, COMMAND, {handle_script_keyword},    STR},
+    {"else",        0, COMMAND, {handle_script_keyword},    STR},
+    {"endif",       0, COMMAND, {handle_script_keyword},    STR},
+    {"fi",          0, COMMAND, {handle_script_keyword},    STR},
+    {"while",       0, COMMAND, {handle_script_keyword},    STR},
+    {"endwhile",    0, COMMAND, {handle_script_keyword},    STR},
+    {"for",         0, COMMAND, {handle_script_keyword},    STR},
+    {"endfor",      0, COMMAND, {handle_script_keyword},    STR},
+    {"done",        0, COMMAND, {handle_script_keyword},    STR},
+    {"break",       0, COMMAND, {handle_script_keyword},    STR},
+    {"continue",    0, COMMAND, {handle_script_keyword},    STR},
+    {"exit",        0, COMMAND, {handle_script_keyword},    STR},
     {"cat",         0, COMMAND, {handle_cat_command},       VEC},
     {"cd",          0, COMMAND, {handle_cd_command},        VEC},
     {"cftest",      0, COMMAND, {handle_cftest_command},    VEC},
@@ -202,6 +223,9 @@ static void print_help(void) {
     printk("  set [<name>=<value>]\n");
     printk("  unset <name> ...\n");
     printk("  wordedit [<address>] [[=] <expr> [, <expr> ...]]\n");
+    printk("  test <condition>, let <name> <expression>, not <command>, true, false\n");
+    printk("  sleep <milliseconds> | <seconds>s\n");
+    printk("  (in scripts) if, elif, else, endif, while, endwhile, for, endfor, break, continue, exit\n");
     printk("  quit\n\n");
 }
 
@@ -605,6 +629,41 @@ static void run_command(char *cmdline) {
                 break;
         }
     }
+}
+
+/*
+ * not <command>: runs it, and works if it failed (and fails if it worked),
+ * for a script's if or while
+ */
+void handle_not_command(char *cmdline) {
+    char *s = cmdline;
+
+    while (*s == ' ') {
+        s++;
+    }
+    s += strcspn(s, " ");           // past "not"
+    while (*s == ' ') {
+        s++;
+    }
+    if (*s == EOS) {
+        command_failed();
+        printk("usage: not <command>\n");
+        return;
+    }
+
+    run_command(s);
+    command_status = (command_status == OK) ? NOT_OK : OK;
+}
+
+// if, while, ... typed at the prompt: they're only for scripts (source_cmd.c)
+static void handle_script_keyword(char *cmdline) {
+    char *s = cmdline;
+
+    while (*s == ' ') {
+        s++;
+    }
+    command_failed();
+    printk("'%.*s' only works in a script\n", (int)strcspn(s, " "), s);
 }
 
 /*

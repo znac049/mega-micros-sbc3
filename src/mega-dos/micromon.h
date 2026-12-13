@@ -379,6 +379,16 @@ uint32_t pokel(volatile uint32_t *addr, uint32_t val, int *err);
 char *edit_line(const char *prompt, char *line, int room);
 void handle_history_command(int argc, char *argv[]);
 
+// test_cmd.c: for scripts
+void handle_test_command(int argc, char *argv[]);
+void handle_let_command(int argc, char *argv[]);
+void handle_true_command(int argc, char *argv[]);
+void handle_false_command(int argc, char *argv[]);
+void handle_sleep_command(int argc, char *argv[]);
+
+// main.c: not <command>
+void handle_not_command(char *cmdline);
+
 // main.c: built-in command i's name ("" for a prefix such as '?'), NULL after the last
 const char *command_name(unsigned int i);
 

@@ -431,6 +431,26 @@ Sizes are in K, M or G (units of 1024). Space used includes the filesystem's own
 
 When a filesystem on a writable device has been mounted read-only, a line after the list says why: that it wasn't cleanly unmounted, for instance, or uses features the monitor can't write.
 
+### sleep - wait
+#### Synopsis
+```
+sleep <milliseconds>
+sleep <seconds>s
+```
+#### Details
+Waits: `sleep 250` (or `sleep 250ms`) for a quarter of a second, `sleep 2s` for two seconds; at most a day. A break on the console ends it early, and it fails then, so a script it's in stops as well. For pacing loops in scripts:
+```
+# blink.scr: flash the background red ${1} times
+let n 0
+while test ${n} < ${1}
+    palette 0 170 0 0
+    sleep 300
+    palette 0 0 0 0
+    sleep 300
+    let n ${n}+1
+endwhile
+```
+
 ### source - run a script
 #### Synopsis
 ```
@@ -473,6 +493,53 @@ A script whose first line starts with **#!** can also be run by name, like a pro
 ```
 A **#!** line with anything else on it, such as `#!/bin/sh`, is refused, so a script for another system isn't run by mistake.
 
+#### Ifs and loops
+A script can choose what runs, and repeat it. Each of these starts its own line, and they can be inside each other (up to 32 deep):
+
+| | |
+|---|---|
+| `if` _command_ | the lines up to the next **elif**, **else** or **endif** run if the command works (its status is 0) |
+| `elif` _command_ | otherwise, the lines up to the next **elif**, **else** or **endif** run if this command works |
+| `else` | otherwise, the lines up to **endif** run |
+| `endif` (or `fi`) | the end of the **if** |
+| `while` _command_ | the lines up to **endwhile** run, again and again, while the command works |
+| `endwhile` (or `done`) | the end of the loop |
+| `for` _name_ `in` _word_ ... | the lines up to **endfor** run once for each word, with the environment variable _name_ set to it |
+| `endfor` (or `done`) | the end of the loop |
+| `break` | leave the loop the line is in, straight away |
+| `continue` | go round that loop again (for **for**, with the next word) |
+| `exit` [_status_] | stop the script; its status is _status_ (0: it worked, anything else: it failed), or, without one, the last command's |
+
+The condition can be any command, though these are made for it: **test** compares strings and numbers, and checks files; **not** runs a command and turns its status round; **true** always works and **false** always fails; **let** does sums; and **sleep** paces a loop. A loop that ends because its condition failed, or an **if** with no branch run, isn't a failure: the script's status is still that of the last command run before it.
+
+A **for** loop's words are found as a command's arguments are: variables replaced, quotes keeping spaces in a word, and a word with wildcards replaced by the files that match it (none, if none do). `for f in *.s` goes through the .s files in the current directory; `for a in ${*}` through the script's arguments. The variable keeps the last word after the loop.
+
+The whole script is read, and its ifs and loops checked, before any of it runs, so an **if** without an **endif**, say, is found straight away, with the line it's on. A break on the console stops a script in a loop, as it does any other.
+
+```
+# count.scr: count up to ${1}, saying which numbers are even
+let n 1
+while test ${n} -le ${1}
+    let half ${n}%2
+    if test ${half} -eq 0
+        echo ${n} is even
+    else
+        echo ${n}
+    endif
+    let n ${n}+1
+endwhile
+```
+```
+# assemble every .s file, and stop at the first one that fails
+for f in *.s
+    if not vasm -quiet -Felf -m68030 -o ${f}.o ${f}
+        echo ${f} failed
+        exit 1
+    endif
+endfor
+```
+
+
 ### ser1 | ser2
 #### Synopsis
 ```
@@ -492,6 +559,47 @@ With no arguments, lists the environment variables, in name order. Otherwise set
 set HOME /cf0a
 PATH=$PATH:$HOME/games
 ```
+
+### test - check a condition
+#### Synopsis
+```
+test <string>
+test -z|-n <string>
+test -e|-f|-d <path>
+test <a> = <b>
+test <a> != <b>
+test <a> -eq|-ne|-lt|-le|-gt|-ge <b>
+test <a> ==|<|<=|>|>= <b>
+```
+#### Details
+Works (status 0) if the condition is true, and fails, saying nothing, if it isn't: for a script's **if** and **while** (see [Ifs and loops](#ifs-and-loops)).
+
+- A string on its own: it isn't empty. **-z**: it's empty; **-n**: it isn't.
+- **-e**: the path is there; **-f**: it's a file; **-d**: it's a directory.
+- **=** and **!=** compare strings, exactly.
+- **-eq**, **-ne**, **-lt** (less than), **-le**, **-gt** and **-ge**, or **==**, **<**, **<=**, **>** and **>=**, compare numbers. Each side is an expression, as **eval** takes them, so `test ${n}+1 < 10` works.
+
+A wrong operator, or a number that isn't one, gives a message as well as failing.
+
+### let - set a variable to a sum
+#### Synopsis
+```
+let <name> <expression>
+let <name>=<expression>
+```
+#### Details
+Works out the expression, as **eval** does, and sets the environment variable **_<name>_** to the result, in decimal. `let n ${n}+1` adds one to **n**.
+
+### not - turn a command's status round
+#### Synopsis
+```
+not <command>
+```
+#### Details
+Runs the command, and works if it failed, and fails if it worked: `if not test -d /cf0a/tmp`.
+
+### true, false
+**true** does nothing, and works; **false** does nothing, and fails. `while true` loops until a **break** (or a break on the console).
 
 ### unset - remove environment variables
 #### Synopsis
