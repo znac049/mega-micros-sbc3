@@ -73,6 +73,7 @@ SOFTWARE.
 #define DESC_U          (1 << 3)    // used: set already, so the CPU needn't write it
 #define DESC_M          (1 << 4)    // modified (page descriptors)
 #define DESC_CI         (1 << 6)    // cache inhibit (page descriptors)
+#define CRP_LOWER_LIMIT 0x80000000  // root pointer: L/U, the limit is a lower one
 
 #define CACR_ED         0x0100      // data cache on
 #define CACR_CD         0x0800      // empty it
@@ -131,7 +132,12 @@ static void build_tables(int areas) {
     table_a[0] = (uint32_t)table_b | DESC_U | DT_TABLE4;
     table_a[RAM_HIGH_BLOCK] = (uint32_t)table_b1 | DESC_U | DT_TABLE4;
 
-    crp[0] = DT_TABLE4;             // no limit
+    /*
+     * L/U = 1: the limit field (0) is a lower limit, so any index is
+     * allowed. (L/U = 0 would make it an upper limit: with 0, only table
+     * A's entry 0, the bottom 16MB, is mapped, and bank 1 isn't.)
+     */
+    crp[0] = CRP_LOWER_LIMIT | DT_TABLE4;
     crp[1] = (uint32_t)table_a;
 }
 
