@@ -39,7 +39,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 98;
+static int MAGIC_BUILD_NUMBER = 103;
 
 
 uint32_t ram_low_size;
@@ -264,6 +264,10 @@ int bios_ram_bank(int bank, uint32_t *base, uint32_t *size) {
     }
 }
 
+// CACR bits (cmd/cache.cmds.c has them all)
+#define CACR_EI         (1 << 0)    // instruction cache on
+#define CACR_CI         (1 << 3)    // empty it
+
 void setup(void) {
     int is_xr;
 
@@ -273,6 +277,16 @@ void setup(void) {
         ram_low_size = FOUR_MEG;
     }
     ram_end = RAM_LOW_BASE + ram_low_size - 1;
+
+    /*
+     * The 68030's instruction cache on (empty to start with): every
+     * instruction fetched from the ROM or RAM otherwise costs a bus cycle,
+     * and with it Mega-DOS runs two to three times as fast. Loading a
+     * program empties it (elf.c), so stale code isn't run. The data cache
+     * stays off: it would cache reads of the I/O devices. icache off turns
+     * it off.
+     */
+    set_cacr(CACR_EI | CACR_CI);
 
     /*
      * Now we know how much memory we have, we can

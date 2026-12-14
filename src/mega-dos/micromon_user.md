@@ -313,6 +313,7 @@ Lists the commands typed at the prompt that are kept (see [The command line](#th
 icache [ <on> | <off> ]
 ```
 #### Details
+Turns the 68030's instruction cache on or off (emptying it either way), or on its own shows the cache control register, CACR (bit 0 set: the instruction cache is on). It's on from startup: without it, every instruction is fetched over the bus, and everything runs two to three times as slowly. Loading a program empties it, so there's no need to turn it off to run new code.
 
 ### keyboard - the keyboard controller on SER2
 #### Synopsis
