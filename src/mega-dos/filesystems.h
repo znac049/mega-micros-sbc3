@@ -164,6 +164,7 @@ struct vfile {
     unsigned int readable : 1;
     unsigned int writeable : 1;
     unsigned int append : 1;        // O_APPEND: every write goes at the end
+    uint8_t refs;                   // fds it's open as (more than one after vfs_dup())
     unsigned int ateof : 1;
     uint8_t file_type;
 
@@ -190,6 +191,10 @@ vmp_t *vfs_find_mount(const char *name);
 void vfs_close_all(void);
 void vfs_close_all_except(uint32_t keep);
 uint32_t vfs_open_files(void);
+vfile_t *vfs_take_fd(int fd);
+int vfs_put_fd(int fd, vfile_t *file);
+int vfs_dup(int fd, int new_fd);
+bool_t vfs_fd_is_device(int fd);
 vfile_t *vfs_next_open_file(int *pos);
 int ext2_alloc_block(vmp_t *mp, uint32_t goal, bool_t zero, uint32_t *block);
 int ext2_free_block(vmp_t *mp, uint32_t block);

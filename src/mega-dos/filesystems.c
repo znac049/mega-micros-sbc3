@@ -818,6 +818,7 @@ static int do_open(const char *pathname, int flags, mode_t mode) {
     file->readable = (flags & O_RDONLY)?YES:NO;
     file->writeable = (flags & O_WRONLY)?YES:NO;
     file->append = (flags & O_APPEND)?YES:NO;
+    file->refs = 1;
 
     // invoke the filesystem specific open function
     switch (fs->type) {
@@ -881,6 +882,12 @@ int bios_close(int fd) {
         return NOT_OK;
     }
 
+    // Open as another fd too (vfs_dup()): just this fd goes
+    if (file->refs > 1) {
+        file->refs--;
+        free_array_item(vfs_files_array, fd);
+        return OK;
+    }
 
     // invoke the filesystem specific close function
     switch (file->fs->type) {
@@ -1120,6 +1127,75 @@ uint32_t vfs_open_files(void) {
     }
 
     return open_files;
+}
+
+/*
+ * For redirection (redirect.c): take fd out of the table without closing
+ * it, to put back later with vfs_put_fd(). NULL if it isn't open.
+ */
+vfile_t *vfs_take_fd(int fd) {
+    vfile_t *file;
+
+    if ((fd < 0) || (fd >= MAX_FILES)) {
+        return NULL;
+    }
+    file = (vfile_t *)get_array_item(vfs_files_array, fd);
+    if (file != NULL) {
+        free_array_item(vfs_files_array, fd);
+    }
+    return file;
+}
+
+// Put a file back as fd (closing whatever is there now)
+int vfs_put_fd(int fd, vfile_t *file) {
+    if ((fd < 0) || (fd >= MAX_FILES)) {
+        errno = EBADF;
+        return NOT_OK;
+    }
+    if (get_array_item(vfs_files_array, fd) != 0) {
+        bios_close(fd);
+    }
+    if (file == NULL) {
+        return OK;
+    }
+    return set_array_item(vfs_files_array, fd, (uintptr_t)file);
+}
+
+// Make new_fd the same open file as fd (as dup2() does)
+int vfs_dup(int fd, int new_fd) {
+    vfile_t *file;
+
+    if ((fd < 0) || (fd >= MAX_FILES) || (new_fd < 0) || (new_fd >= MAX_FILES)) {
+        errno = EBADF;
+        return NOT_OK;
+    }
+    file = (vfile_t *)get_array_item(vfs_files_array, fd);
+    if (file == NULL) {
+        errno = EBADF;
+        return NOT_OK;
+    }
+    if (fd == new_fd) {
+        return OK;
+    }
+    if (get_array_item(vfs_files_array, new_fd) != 0) {
+        bios_close(new_fd);
+    }
+    if (set_array_item(vfs_files_array, new_fd, (uintptr_t)file) == NOT_OK) {
+        return NOT_OK;
+    }
+    file->refs++;
+    return OK;
+}
+
+// Is fd a character device (the console, a serial port), not a file?
+bool_t vfs_fd_is_device(int fd) {
+    vfile_t *file;
+
+    if ((fd < 0) || (fd >= MAX_FILES)) {
+        return NO;
+    }
+    file = (vfile_t *)get_array_item(vfs_files_array, fd);
+    return ((file != NULL) && (file->fs != NULL) && (file->fs->type == VFS_TYPE_CHAR)) ? YES : NO;
 }
 
 void vfs_close_all(void) {

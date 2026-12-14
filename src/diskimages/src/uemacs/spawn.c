@@ -64,6 +64,47 @@ static void run_command( char *line, boolean pause) {
 	TTkopen() ;
 	sgarbf = TRUE ;
 }
+
+/*
+ * Where C-X @ and C-X # put their temporary files: in TMPDIR, or HOME, or
+ * the current directory (which may be a ROM disk, so it's the last choice)
+ */
+static void temp_path( char *out, size_t room, const char *name) {
+	const char *dir = getenv( "TMPDIR") ;
+
+	if( dir == NULL || *dir == '\0')
+		dir = getenv( "HOME") ;
+	if( dir == NULL || *dir == '\0')
+		snprintf( out, room, "%s", name) ;
+	else
+		snprintf( out, room, "%s%s%s", dir,
+			  (dir[ strlen( dir) - 1] == '/') ? "" : "/", name) ;
+}
+
+/*
+ * Run line with Mega-DOS's redirection (in may be NULL), the editor's
+ * screen staying (the command's errors may show on it until it's
+ * redrawn). Returns the command's status: 0 if it worked.
+ */
+static int run_redirected( const char *line, const char *in, const char *out) {
+	char *cmd ;
+	int status ;
+
+	cmd = malloc( strlen( line) + (in ? strlen( in) : 0) + strlen( out) + 16) ;
+	if( cmd == NULL)
+		return -1 ;
+
+	if( in != NULL)
+		sprintf( cmd, "%s < \"%s\" > \"%s\"", line, in, out) ;
+	else
+		sprintf( cmd, "%s > \"%s\"", line, out) ;
+
+	TTflush() ;
+	status = system( cmd) ;
+	free( cmd) ;
+	sgarbf = TRUE ;
+	return status ;
+}
 #endif
 
 int spawncli(int f, int n)
@@ -242,10 +283,7 @@ int pipecmd( int f, int n) {
 		return resterr() ;
 
 #if	MEGADOS
-	(void) bname ; (void) filnam ; (void) bp ; (void) wp ; (void) s ;
-	(void) mlarg ; (void) line ;
-	mlwrite( "(Not on Mega-DOS: a command's output can't go to a file)") ;
-	return FALSE ;
+	temp_path( filnam, sizeof( filnam), "command") ;
 #endif
 
 	/* get the command to pipe in */
@@ -300,6 +338,11 @@ int pipecmd( int f, int n) {
 	TTflush();
 	sgarbf = TRUE;
 	s = TRUE;
+#elif	MEGADOS
+	/* the output, even if it failed: its error messages are there */
+	run_redirected( line, NULL, filnam) ;
+	free( line) ;
+	s = TRUE ;
 #else
 	if (s != TRUE)
 		return s;
@@ -338,8 +381,13 @@ int filter_buffer( int f, int n) {
 	fname_t tmpnam ;	/* place to store real file name */
 	static char bname1[] = "fltinp" ;
 
+#if	MEGADOS
+	static fname_t filnam1 ;
+	static fname_t filnam2 ;
+#else
 	static char filnam1[] = "fltinp" ;
 	static char filnam2[] = "fltout" ;
+#endif
 
 	/* don't allow this command if restricted */
 	if( restflag)
@@ -349,10 +397,8 @@ int filter_buffer( int f, int n) {
 		return rdonly() ;		/* we are in read only mode     */
 
 #if	MEGADOS
-	(void) bname1 ; (void) filnam1 ; (void) filnam2 ; (void) bp ; (void) s ;
-	(void) mlarg ; (void) line ; (void) tmpnam ;
-	mlwrite( "(Not on Mega-DOS: a command's output can't go to a file)") ;
-	return FALSE ;
+	temp_path( filnam1, sizeof( filnam1), "fltinp") ;
+	temp_path( filnam2, sizeof( filnam2), "fltout") ;
 #endif
 
 	/* get the filter name and its args */
@@ -395,6 +441,10 @@ int filter_buffer( int f, int n) {
 	TTflush();
 	sgarbf = TRUE;
 	s = TRUE;
+#elif	MEGADOS
+	/* a command that failed leaves the buffer as it was */
+	s = (run_redirected( line, filnam1, filnam2) == 0) ? TRUE : FALSE ;
+	free( line) ;
 #endif
 
 	/* on failure, escape gracefully */

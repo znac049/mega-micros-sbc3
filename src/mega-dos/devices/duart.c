@@ -29,6 +29,7 @@ SOFTWARE.
 #include <machine.h>
 #include <extras.h>
 
+#include "redirect.h"
 #include "micromon.h"
 #include "console.h"
 #include "ikbd.h"
@@ -602,6 +603,12 @@ int duart_flush(uint8_t port) {
  */
 int bios_getchar(uint8_t port) {
     if (port == 0) {
+        if (redirect_stdin() == YES) {
+            // Standard input is redirected (redirect.c): from fd 0, -1 at its end
+            char ch;
+
+            return (bios_read(0, &ch, 1) == 1) ? (uint8_t)ch : -1;
+        }
         return console_getc();
     }
 
@@ -614,6 +621,16 @@ int kgetchar(void) {
 
 int bios_putchar(uint8_t port, int c) {
     if (port == 0) {
+        if (redirect_stdout() == YES) {
+            // Standard output is redirected (redirect.c): to fd 1, without
+            // the '\r's the console needs (a device there adds its own)
+            if (c != '\r') {
+                char ch = (char)c;
+
+                bios_write(1, &ch, 1);
+            }
+            return c;
+        }
         return console_putc(c);
     }
 
@@ -626,6 +643,9 @@ int kputchar(int c) {
 
 int bios_char_available(uint8_t port) {
     if (port == 0) {
+        if (redirect_stdin() == YES) {
+            return 1;           // (at the end, the read gets -1)
+        }
         return console_avail();
     }
 

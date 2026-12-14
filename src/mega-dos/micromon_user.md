@@ -83,6 +83,24 @@ The line being typed at the prompt can be edited, with the keys a VT100 or xterm
 
 The last 50 commands are kept (not blank ones, or one the same as the command before it); **history** lists them. They're forgotten when the board is reset. Lines from scripts aren't kept. A line longer than the screen is wide wraps, and the cursor can't then be moved back past the wrap, so a long line can only be edited on its last screen line.
 
+## Redirection
+A command's standard input, output and errors can come from, or go to, a file (or a device, such as `//ser2`), as in a Unix shell:
+
+| | |
+| --- | --- |
+| `<` _file_ | standard input (fd 0) from the file |
+| `>` _file_ | standard output (fd 1) to the file, emptying it first (or making it) |
+| `>>` _file_ | standard output added to the end of the file |
+| `2>` _file_, `2>>` _file_ | errors (fd 2) to the file, or added to it |
+| `2>&1` | errors to wherever standard output is going |
+| `>&2` (or `1>&2`) | standard output to wherever errors are going |
+
+They can go anywhere in the line (`dir > list.txt`, `>list.txt dir`), with or without a space before the file name, and are done in the order they're written: `prog > log 2>&1` puts the output and the errors in log, while `prog 2>&1 > log` sends the errors where the output was (the console) and only the output to log. Afterwards, everything goes back to the console. A name with spaces in it can be quoted: `dir > "my list"`. Variables are replaced first, so `> ${HOME}/log` works.
+
+Programs get the files as their file descriptors 0, 1 and 2. The monitor's own commands (**dir**, **help**, **history**, scripts run with **source**, ...) print their output to the file too, and read from the standard input file, if they read anything. The monitor doesn't separate its messages from its errors, so its error messages go with its output, and `2>` only affects programs. Lines written to a file end with just a newline, not the carriage return that the console needs.
+
+`<` and `>` are only characters again in quotes, or with a backslash before them: `echo "a > b"`, `echo a\>b`. So the comparisons in **test** and the shifts in **eval** need quotes (`eval "1<<4"`), or, for **test**, its other operators: `test ${n} -lt 10` rather than `test ${n} < 10`.
+
 ## Monitor Commands
 
 ### help - print help message
@@ -232,7 +250,7 @@ __Shortform__: **=**
 eval <expression> [, <expression> ... ]
 ```
 #### Details
-Evaluate one or more integer expressions. Numbers can be entered in hexadecimal (prefix with '$' or '0x') or decimal. Operators accepted are:
+Evaluate one or more integer expressions. Numbers can be entered in hexadecimal (prefix with '$' or '0x') or decimal. Operators accepted are (`<<` and `>>` in quotes, as they'd otherwise be [redirection](#redirection): `eval "1<<4"`):
 ```
 +
 -
@@ -437,7 +455,7 @@ Waits: `sleep 250` (or `sleep 250ms`) for a quarter of a second, `sleep 2s` for 
 ```
 # blink.scr: flash the background red ${1} times
 let n 0
-while test ${n} < ${1}
+while test ${n} -lt ${1}
     palette 0 170 0 0
     sleep 300
     palette 0 0 0 0
@@ -564,7 +582,7 @@ test -e|-f|-d <path>
 test <a> = <b>
 test <a> != <b>
 test <a> -eq|-ne|-lt|-le|-gt|-ge <b>
-test <a> ==|<|<=|>|>= <b>
+test <a> "=="|"<"|"<="|">"|">=" <b>
 ```
 #### Details
 Works (status 0) if the condition is true, and fails, saying nothing, if it isn't: for a script's **if** and **while** (see [Ifs and loops](#ifs-and-loops)).
@@ -572,7 +590,7 @@ Works (status 0) if the condition is true, and fails, saying nothing, if it isn'
 - A string on its own: it isn't empty. **-z**: it's empty; **-n**: it isn't.
 - **-e**: the path is there; **-f**: it's a file; **-d**: it's a directory.
 - **=** and **!=** compare strings, exactly.
-- **-eq**, **-ne**, **-lt** (less than), **-le**, **-gt** and **-ge**, or **==**, **<**, **<=**, **>** and **>=**, compare numbers. Each side is an expression, as **eval** takes them, so `test ${n}+1 < 10` works.
+- **-eq**, **-ne**, **-lt** (less than), **-le**, **-gt** and **-ge** compare numbers. So do **==**, **<**, **<=**, **>** and **>=**, but they have to be in quotes, as they'd otherwise be [redirection](#redirection): `test ${n} "<" 10`. Each side is an expression, as **eval** takes them, so `test ${n}+1 -lt 10` works.
 
 A wrong operator, or a number that isn't one, gives a message as well as failing.
 

@@ -64,9 +64,7 @@ your own directory can change anything.
 
 ## Not on Mega-DOS
 
-Mega-DOS's command line can't send a command's output to a file, so
-`C-X @` (a command's output in a window) and `C-X #` (filter the buffer
-through a command) say so. There's no shell to go into (`C-X C`). Files
+There's no shell to go into (`C-X C`). Files
 aren't locked. Characters are shown in Latin-1 (what the ACRTC-3's font
 has, and what its keyboard types): the rest show as `?`, though they're
 kept in the file.
@@ -88,8 +86,14 @@ build for other systems:
   own is still Meta. `termio.c`, `posix.c` and `tcap.c` aren't built.
 - `input.c`: file name completion lists the directory itself, with
   `opendir()`, instead of asking the shell to `echo name*` into a file.
-- `spawn.c`: `C-X !` and `C-X $` run the command with `system()`; the
-  others say they can't.
+- `spawn.c`: `C-X !` and `C-X $` run the command with `system()`.
+  `C-X @` (a command's output in a window) and `C-X #` (filter the
+  buffer through a command) use Mega-DOS's redirection (`cmd > file`,
+  `cmd < in > out`), so they need a ROM that has it. Their temporary
+  files go in `TMPDIR`, or `HOME`, or the current directory. A filter
+  that fails (a non-zero status, or an unknown command) leaves the
+  buffer as it was; `C-X @` shows the output either way, error messages
+  included.
 - `flook.c`: looks in `lib/uemacs` on each disk, and splits `PATH` at `:`.
 - `utf8.c`: no `wcwidth()`; every character is one wide.
 - `main.c`: no `setlocale()`.

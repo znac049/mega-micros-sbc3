@@ -60,6 +60,7 @@ static bool_t number(const char *cmd, const char *s, long *n) {
  *   test <a> = <b>             the same string; != not
  *   test <a> -eq <b>           numbers (as eval takes them, so ${N}+1 is
  *                              fine): -eq -ne -lt -le -gt -ge, or == < <= > >=
+ *                              (which need quotes, or they're redirection)
  */
 void handle_test_command(int argc, char *argv[]) {
     bool_t result = NO;

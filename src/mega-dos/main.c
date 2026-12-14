@@ -39,6 +39,7 @@ SOFTWARE.
 #include "acrtc.h"
 #include "expr.h"
 #include "env.h"
+#include "redirect.h"
 
 
 static void print_help(void);
@@ -672,6 +673,8 @@ static void handle_script_keyword(char *cmdline) {
  */
 void handle_command(char *cmdline) {
     int last_status = command_status;
+    redirections_t *redirs;
+    redirect_saved_t saved;
     char *line;
     char *s;
 
@@ -679,15 +682,33 @@ void handle_command(char *cmdline) {
 
     // From the heap: the monitor's stack is small, and scripts nest
     line = malloc(MAX_LINE);
-    if (line == NULL) {
+    redirs = malloc(sizeof(redirections_t));
+    if ((line == NULL) || (redirs == NULL)) {
         command_failed();
         printk("out of memory\n");
+        free(line);
+        free(redirs);
         return;
     }
 
     if (env_expand(cmdline, line, MAX_LINE, last_status) != OK) {
         command_failed();
         free(line);
+        free(redirs);
+        return;
+    }
+
+    // Redirections (redirect.c) come out of the line, and are done around it
+    if (redirect_parse(line, redirs) != OK) {
+        command_failed();
+        free(line);
+        free(redirs);
+        return;
+    }
+    if ((redirs->count > 0) && (redirect_apply(redirs, &saved) != OK)) {
+        command_failed();
+        free(line);
+        free(redirs);
         return;
     }
 
@@ -698,7 +719,12 @@ void handle_command(char *cmdline) {
         run_command(line);
     }
 
+    if (redirs->count > 0) {
+        redirect_restore(&saved);
+    }
+
     free(line);
+    free(redirs);
 }
 
 /*

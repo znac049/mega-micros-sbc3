@@ -176,6 +176,26 @@ int add_array_item(ptr_array_t *arr, uintptr_t val) {
     return NOT_OK;
 }
 
+// Put val in a particular slot, which must be free
+int set_array_item(ptr_array_t *arr, uint16_t slot, uintptr_t val) {
+    if ((arr == NULL) || (slot >= arr->max_slots)) {
+        errno = EINVAL;
+        return NOT_OK;
+    }
+    if ((slot >= arr->num_current_slots) && (grow(arr, slot + 1) == NOT_OK)) {
+        errno = ENOMEM;
+        return NOT_OK;
+    }
+    if (bitmap_fetch(arr->bm, slot) == YES) {
+        errno = EBUSY;
+        return NOT_OK;
+    }
+
+    arr->data[slot] = val;
+    bitmap_set(arr->bm, slot, YES);
+    return OK;
+}
+
 int free_array_item(ptr_array_t *arr, uint16_t slot) {
     if (arr == NULL) {
         errno = EINVAL;
