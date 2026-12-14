@@ -39,6 +39,7 @@ SOFTWARE.
 #include "mmu.h"
 #include "expr.h"
 #include "env.h"
+#include "ikbd.h"
 
 // Where 'go' starts a program: _PROGRAM_BASE (memory.ld), until one is loaded
 extern char _PROGRAM_BASE[];
@@ -141,6 +142,9 @@ static int do_the_business(uint32_t entry, int argc, char *argv[]) {
     if (acrtc3_present) {
         acrtc_term_program_ended(current_program_pid);
     }
+
+    // Or the keys (BIOS_KEYS)
+    ikbd_program_ended(current_program_pid);
 
     for (int i=0; i<STACK_GUARD_LONGS; i++) {
         if (stack[i] != STACK_GUARD_FILL) {

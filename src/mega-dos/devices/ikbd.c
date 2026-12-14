@@ -45,12 +45,19 @@ SOFTWARE.
  * doesn't have: F11 and F12 come as Help and Undo, Page Up, Page Down and
  * End as $49, $51 and $4F, and Pause/Break as $46 (the PC's code for Break;
  * KEMOJO's older firmware sends nothing for it). Menu sends nothing useful.
+ *
+ * A program can have the keys as presses and releases instead of typing
+ * (BIOS_KEYS, keys.h): then every key going down or up is queued as an
+ * event for it, and nothing is typed, until it turns them off or ends.
  */
 
 #include <stddef.h>
 #include <string.h>
 #include <extras.h>
 #include <machine.h>
+
+#include <errno.h>
+#include <keys.h>
 
 #include "micromon.h"
 #include "console.h"
@@ -74,6 +81,14 @@ static uint8_t version = 0;
 
 // The decoder's state (changed only by the DUART's interrupt, or with it off)
 static bool_t shift_l, shift_r, ctrl, alt, caps;
+
+// Key events (BIOS_KEYS): the queue is filled by the DUART's interrupt
+#define EVENT_QUEUE     64      // a power of 2
+static volatile bool_t events_on = NO;
+static pid_t events_pid;
+static volatile int32_t events[EVENT_QUEUE];
+static volatile uint8_t ev_head, ev_tail;   // read at head, written at tail
+static uint8_t keys_down[128 / 8];          // which scan codes are down (no repeats)
 
 // Scan codes for the keys that aren't characters
 #define SC_ESC          0x01
@@ -176,6 +191,128 @@ static void put(uint8_t c) {
     duart_rx_insert(1, c);
 }
 
+// A key's code for an event (keys.h): what it types unshifted, or KEY_...
+static int key_code(uint8_t code) {
+    static const struct { uint8_t code; uint16_t key; } special[] = {
+        {SC_ESC, KEY_ESCAPE},       {SC_BACKSPACE, KEY_BACKSPACE},
+        {0x0f, KEY_TAB},            {SC_RETURN, KEY_ENTER},
+        {SC_CTRL, KEY_CTRL},        {SC_LSHIFT, KEY_LSHIFT},
+        {SC_RSHIFT, KEY_RSHIFT},    {SC_ALT, KEY_ALT},
+        {SC_CAPS, KEY_CAPSLOCK},    {SC_HELP, KEY_F(11)},
+        {SC_UNDO, KEY_F(12)},       {SC_HOME, KEY_HOME},
+        {SC_UP, KEY_UP},            {SC_PGUP, KEY_PGUP},
+        {SC_LEFT, KEY_LEFT},        {SC_RIGHT, KEY_RIGHT},
+        {SC_END, KEY_END},          {SC_DOWN, KEY_DOWN},
+        {SC_PGDN, KEY_PGDN},        {SC_INSERT, KEY_INSERT},
+        {SC_DELETE, KEY_DELETE},    {SC_BREAK, KEY_BREAK},
+        {0x4a, KEY_KPMINUS},        {0x4e, KEY_KPPLUS},
+        {0x63, KEY_KPLPAREN},       {0x64, KEY_KPRPAREN},
+        {0x65, KEY_KPSLASH},        {0x66, KEY_KPSTAR},
+        {0x67, KEY_KP(7)},          {0x68, KEY_KP(8)},      {0x69, KEY_KP(9)},
+        {0x6a, KEY_KP(4)},          {0x6b, KEY_KP(5)},      {0x6c, KEY_KP(6)},
+        {0x6d, KEY_KP(1)},          {0x6e, KEY_KP(2)},      {0x6f, KEY_KP(3)},
+        {0x70, KEY_KP(0)},          {0x71, KEY_KPDOT},      {0x72, KEY_KPENTER},
+    };
+    uint8_t c;
+
+    for (uint32_t i = 0; i < sizeof(special) / sizeof(special[0]); i++) {
+        if (special[i].code == code) {
+            return special[i].key;
+        }
+    }
+    if ((code >= SC_F1) && (code <= SC_F10)) {
+        return KEY_F(code - SC_F1 + 1);
+    }
+    if (code <= SC_LAST) {
+        c = key_char(code, NO);
+        if (c != 0) {
+            return c;
+        }
+    }
+    return KEY_SCAN(code);
+}
+
+/*
+ * A key went down or up, while a program has the keys (from the interrupt).
+ * Auto-repeat (a key going down again while it's down) is left out.
+ */
+static void queue_key(uint8_t code, bool_t released) {
+    const uint8_t bit = (uint8_t)(1 << (code & 7));
+    const bool_t was_down = (keys_down[code >> 3] & bit) ? YES : NO;
+    int32_t ev;
+    uint8_t next;
+
+    if (released == was_down) {
+        keys_down[code >> 3] ^= bit;
+    }
+    else {
+        return;                 // a repeat, or up without down (it was held at the start)
+    }
+
+    ev = key_code(code);
+    if (released) {
+        ev |= KEYS_EV_RELEASED;
+    }
+    ev |= (int32_t)(((shift_l || shift_r) ? KEYMOD_SHIFT : 0) |
+                    (ctrl ? KEYMOD_CTRL : 0) | (alt ? KEYMOD_ALT : 0)) << KEYS_EV_MODS_SHIFT;
+
+    next = (uint8_t)((ev_tail + 1) & (EVENT_QUEUE - 1));
+    if (next != ev_head) {      // (full: the event's lost)
+        events[ev_tail] = ev;
+        ev_tail = next;
+    }
+}
+
+/*
+ * BIOS_KEYS: op KEYS_ON (the keys are events for this program), KEYS_OFF,
+ * or KEYS_GET (the next event, or -1 if there isn't one)
+ */
+int bios_keys(int op, int unused1, int unused2) {
+    lock_state_t sr;
+    int32_t ev;
+
+    (void)unused1;
+    (void)unused2;
+
+    switch (op) {
+        case KEYS_ON:
+            if (!ikbd_present) {
+                errno = ENODEV;
+                return NOT_OK;
+            }
+            LOCK(sr);
+            ev_head = ev_tail = 0;
+            memset(keys_down, 0, sizeof(keys_down));
+            events_pid = current_program_pid;
+            events_on = YES;
+            UNLOCK(sr);
+            return OK;
+
+        case KEYS_OFF:
+            events_on = NO;
+            return OK;
+
+        case KEYS_GET:
+            if (ev_head == ev_tail) {
+                return NOT_OK;
+            }
+            ev = events[ev_head];
+            ev_head = (uint8_t)((ev_head + 1) & (EVENT_QUEUE - 1));
+            return (int)ev;
+
+        default:
+            errno = EINVAL;
+            return NOT_OK;
+    }
+}
+
+// A program has ended: if it had the keys, they type again
+void ikbd_program_ended(pid_t pid) {
+    if (events_on && (pid == events_pid)) {
+        events_on = NO;
+    }
+}
+
 static void put_str(const char *s) {
     while (*s) {
         put((uint8_t)*s++);
@@ -186,6 +323,28 @@ static void put_str(const char *s) {
 static void ikbd_key(uint8_t code) {
     bool_t shifted = (shift_l || shift_r) ? YES : NO;
     uint8_t c;
+
+    if (events_on) {
+        // The modifiers' state (for the events' mods), and a break still stops it
+        switch (code) {
+            case SC_LSHIFT: shift_l = YES; break;
+            case SC_RSHIFT: shift_r = YES; break;
+            case SC_CTRL:   ctrl = YES; break;
+            case SC_ALT:    alt = YES; break;
+            case SC_BREAK:
+                break_received();
+                break;
+            case SC_DELETE:
+                if (ctrl && alt) {
+                    break_received();
+                }
+                break;
+            default:
+                break;
+        }
+        queue_key(code, NO);
+        return;
+    }
 
     switch (code) {
         case SC_LSHIFT: shift_l = YES; return;
@@ -274,7 +433,7 @@ static void ikbd_key(uint8_t code) {
     put(c);
 }
 
-// A key came up: only the modifiers care
+// A key came up: only the modifiers care (and a program that has the keys)
 static void ikbd_key_up(uint8_t code) {
     switch (code) {
         case SC_LSHIFT: shift_l = NO; break;
@@ -282,6 +441,9 @@ static void ikbd_key_up(uint8_t code) {
         case SC_CTRL:   ctrl = NO; break;
         case SC_ALT:    alt = NO; break;
         default: break;
+    }
+    if (events_on) {
+        queue_key(code, YES);
     }
 }
 

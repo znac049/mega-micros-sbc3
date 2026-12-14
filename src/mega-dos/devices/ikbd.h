@@ -30,4 +30,8 @@ uint8_t ikbd_version(void);         // its answer to reset ($F1), or 0
 // Every byte from SER2, while it's in use (from the DUART's interrupt)
 void ikbd_rx(uint8_t b);
 
+// Key events for programs (keys.h): the BIOS call, and a program ending
+int bios_keys(int op, int unused1, int unused2);
+void ikbd_program_ended(pid_t pid);
+
 #endif

@@ -1,5 +1,6 @@
 LIBOBJECTS=char_available.o \
 			dump_mem.o \
+			keys.o \
 			ltrim.o \
 			midstr.o \
 			reset_ticks.o \

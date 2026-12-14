@@ -791,6 +791,7 @@ Most calls return 0 (`OK`) when they work and -1 (`NOT_OK`) when they fail. Call
 | 30 | BIOS_EXEC | path, argv, status | OK |
 | 31 | BIOS_SYSTEM | command | its status |
 | 32 | BIOS_ENVIRON | vars | the environment |
+| 33 | BIOS_KEYS | op | OK, or an event |
 
 #### 0: BIOS_PUTCHAR - send a character
 `int putchar(int port, int c)`
@@ -1000,3 +1001,32 @@ Runs **command** as though it had been typed at the prompt: a built-in command, 
 With **vars** NULL, returns the environment the program was given when it started: **_<name>_=_<value>_** strings, ending with NULL. They belong to the monitor, so mustn't be changed. The C library calls this before `main()` to set `environ`, and copies it before the first change.
 
 With **vars** not NULL, tells the monitor that this is now the program's environment, which programs and commands it runs next will get (BIOS_EXEC, BIOS_SYSTEM). `spawnv()` and `system()` do this first, with `environ`.
+
+#### 33: BIOS_KEYS - key presses and releases from the PS/2 keyboard
+`int keys_start(void)`, `void keys_stop(void)`, `int key_event(key_event_t *e)`, `void key_wait(key_event_t *e)`, `int key_held(int key)`, `const char *key_name(int key)`, `const char *key_sequence(int key)` (`<keys.h>`)
+
+For games and the like: with **op** KEYS_ON (1), every key on the PS/2 keyboard going down or up becomes an event, queued for the program (up to 64), and the keyboard stops typing. A key held down gives one event when it goes down and one when it comes up; its auto-repeat is left out. The modifiers (Shift, Ctrl, Alt) are events too. Pause/Break, or Ctrl-Alt-Delete, still stops the program. Fails with ENODEV if there's no keyboard controller.
+
+With **op** KEYS_GET (2), returns the next event, or -1 at once if there isn't one: the key's code in the low 16 bits, 0x10000 if it came up, and the modifiers held (KEYMOD_SHIFT, KEYMOD_CTRL, KEYMOD_ALT) from bit 17. A key's code is the character it types without Shift (as the keyboard layout has it: `'a'`, `'1'`, `';'`, `' '`), 0x1b, 0x09, 0x08 and 0x0d for Escape, Tab, Backspace and Return, or a KEY_ code from `<keys.h>` for the rest: KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_HOME, KEY_END, KEY_PGUP, KEY_PGDN, KEY_INSERT, KEY_DELETE, KEY_F(1) to KEY_F(12), KEY_LSHIFT, KEY_RSHIFT, KEY_CTRL, KEY_ALT, KEY_CAPSLOCK, KEY_BREAK, the keypad's KEY_KP(0) to KEY_KP(9), KEY_KPDOT, KEY_KPENTER, KEY_KPPLUS, KEY_KPMINUS, KEY_KPSTAR, KEY_KPSLASH, KEY_KPLPAREN and KEY_KPRPAREN, and KEY_SCAN(_code_) for any other key, by its Atari scan code.
+
+With **op** KEYS_OFF (0), the keyboard types again. That happens by itself when the program ends, however it ends.
+
+The library's `key_event()` turns an event into a `key_event_t` (**key**, **released**, **mods**), and keeps track of which keys are down for `key_held()`. `key_name()` gives a key's name as VT100 and ANSI terminals name them (`"Up"`, `"PgDn"`, `"F5"`, `"KP7"`, `"Escape"`, `"a"`), and `key_sequence()` what it types (`"\033[A"` for Up, as the keyboard does when it's typing). The **keys** program on the tools disk shows them.
+
+```c
+#include <keys.h>
+
+if (keys_start() != 0) ...              // no keyboard
+for (;;) {
+    key_event_t e;
+
+    while (key_event(&e)) {             // doesn't wait
+        if ((e.key == KEY_ESCAPE) && !e.released) ...
+        if ((e.key == ' ') && !e.released) ...   // fire
+    }
+    if (key_held(KEY_LEFT)) ...         // move while it's held
+    if (key_held(KEY_RIGHT)) ...
+    ...
+}
+keys_stop();
+```
