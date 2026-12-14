@@ -37,6 +37,7 @@ bool_t dcache_on(void);
 void dcache_enable(bool_t on, int areas);
 void mmu_enable(bool_t on, int areas);
 int dcache_areas(void);
+void mmu_check(void);
 
 // _misc.asm
 void mmu_set_crp(const uint32_t crp[2]);

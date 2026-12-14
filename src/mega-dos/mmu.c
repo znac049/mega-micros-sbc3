@@ -128,6 +128,110 @@ bool_t dcache_on(void) {
     return (get_cacr() & CACR_ED) ? YES : NO;
 }
 
+/*
+ * mmu check: read RAM and ROM a 32KB page at a time with the MMU off, and
+ * then on (with its tables), and say where they differ: where the tables,
+ * or the way the 68030 uses them, don't map an address to itself. The I/O
+ * area isn't read (reading some registers changes them). Interrupts are
+ * off while it runs.
+ */
+#define CHECK_PAGE      0x8000
+#define CHECK_SHOW      12
+
+static uint32_t sum_page(uint32_t base) {
+    const volatile uint32_t *p = (const volatile uint32_t *)base;
+    uint32_t sum = 0;
+
+    for (uint32_t i = 0; i < CHECK_PAGE / 4; i++) {
+        sum = (sum << 1 | sum >> 31) ^ p[i];
+    }
+    return sum;
+}
+
+static uint32_t read_long(uint32_t addr, bool_t translated) {
+    uint32_t v;
+
+    if (translated) {
+        mmu_set_tc(TC_VALUE);
+    }
+    v = *(const volatile uint32_t *)addr;
+    if (translated) {
+        mmu_set_tc(0);
+    }
+    return v;
+}
+
+void mmu_check(void) {
+    static const struct { const char *name; uint32_t base; } areas[] = {
+        {"RAM", 0x000000}, {"ROM", 0xc00000}, {"RAM bank 1", RAM_HIGH_BASE},
+    };
+    uint32_t sizes[3];
+    int bad = 0;
+    uint16_t sr;
+    const bool_t was_on = mmu_on();
+
+    if (dcache_on()) {
+        printk("dcache off first\n");
+        return;
+    }
+
+    sizes[0] = ram_low_size;
+    sizes[1] = 0x400000;
+    sizes[2] = ram_high_size;
+
+    build_tables(cached_areas);
+    printk("CRP=$%08x $%08x, TC=$%08x\n", crp[0], crp[1], TC_VALUE);
+    printk("table A at $%08x: [0]=$%08x [1]=$%08x [$10]=$%08x [$ff]=$%08x\n",
+           (uint32_t)table_a, table_a[0], table_a[1], table_a[0x10], table_a[0xff]);
+    printk("table B at $%08x: $%08x $%08x $%08x $%08x\n",
+           (uint32_t)table_b, table_b[0], table_b[1], table_b[2], table_b[3]);
+
+    sr = mask_irqs();
+    mmu_clear_tt();
+    mmu_set_crp(crp);
+    mmu_set_tc(0);
+
+    for (int a = 0; a < 3; a++) {
+        for (uint32_t off = 0; off < sizes[a]; off += CHECK_PAGE) {
+            const uint32_t page_base = areas[a].base + off;
+            uint32_t plain, mapped;
+
+            plain = sum_page(page_base);
+            mmu_set_tc(TC_VALUE);
+            mapped = sum_page(page_base);
+            mmu_set_tc(0);
+
+            if (plain != mapped) {
+                if (bad < CHECK_SHOW) {
+                    // The first longword that differs
+                    uint32_t addr = page_base;
+                    uint32_t v_plain = 0, v_mapped = 0;
+
+                    for (; addr < page_base + CHECK_PAGE; addr += 4) {
+                        v_plain = read_long(addr, NO);
+                        v_mapped = read_long(addr, YES);
+                        if (v_plain != v_mapped) {
+                            break;
+                        }
+                    }
+                    restore_sr(sr);
+                    printk("%s page $%08x differs: at $%08x $%08x, with the MMU $%08x\n",
+                           areas[a].name, page_base, addr, v_plain, v_mapped);
+                    sr = mask_irqs();
+                }
+                bad++;
+            }
+        }
+    }
+
+    if (was_on) {
+        mmu_set_tc(TC_VALUE);
+    }
+    restore_sr(sr);
+
+    printk("%d page%s differ%s\n", bad, (bad == 1) ? "" : "s", (bad == 1) ? "s" : "");
+}
+
 int dcache_areas(void) {
     return cached_areas;
 }

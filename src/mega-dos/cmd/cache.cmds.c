@@ -141,10 +141,15 @@ void handle_mmu_cmd(int argc, char *argv[]) {
         return;
     }
 
+    if ((argc == 2) && (strcmp(argv[1], "check") == 0)) {
+        mmu_check();
+        return;
+    }
+
     target = (argc == 2) ? parse_truth(argv[1]) : NOT_OK;
     if (target == NOT_OK) {
         command_failed();
-        printk("usage: %s [ on | off ]\n", argv[0]);
+        printk("usage: %s [ on | off | check ]\n", argv[0]);
         return;
     }
 
