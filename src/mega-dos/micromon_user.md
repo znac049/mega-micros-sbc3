@@ -34,9 +34,9 @@ Straight after the serial ports, the monitor sets up the ACRTC-3 video card, if 
 |---|---|---|
 | Console input | SER2 (`//ser2`) | SER1 (`//ser1`) |
 | Console output | the screen (`//con`) | SER1 |
-| Errors | SER1 | the screen, or SER2 if there's no ACRTC-3 |
+| Errors | the screen | SER1 |
 
-So with the jumper fitted, the board is a computer in its own right: a keyboard (or terminal) on SER2, and the screen. Without it, everything is on the serial terminal on SER1, and the screen only shows errors. Nothing is shown in both places. A line saying where the console has gone is printed where it was. If the jumper is fitted but there's no ACRTC-3, or its screen isn't working, the console stays on SER1. **video console on|off** moves it while the monitor is running.
+So with the jumper fitted, the board is a computer in its own right: a keyboard (or terminal) on SER2, and the screen. Without it, everything is on the serial terminal on SER1. Errors always go where the console's output does. A line saying where the console has gone is printed where it was. If the jumper is fitted but there's no ACRTC-3, or its screen isn't working, the console stays on SER1. **video console on|off** moves it while the monitor is running.
 
 "Errors" are what programs write to standard error (fd 2, `stderr`). The console is what the monitor itself prints and reads, and programs' standard input and output (fds 0 and 1, and BIOS port 0).
 
@@ -613,7 +613,7 @@ video console on|off
 video speed
 ```
 #### Details
-With no arguments, measures the card's line and frame rates. **init** sets the card up again. **console on** puts the console on the screen, as the ACRTC MODE jumper does at startup: input from SER2, output on the screen, errors to SER1. **console off** puts it back on SER1, with errors on the screen. See [Where the console is](#where-the-console-is). **speed** fills the screen with text and says how fast it was drawn, in characters a second (the report goes wherever the console's output is).
+With no arguments, measures the card's line and frame rates. **init** sets the card up again. **console on** puts the console on the screen, as the ACRTC MODE jumper does at startup: input from SER2, output and errors on the screen. **console off** puts it all back on SER1. See [Where the console is](#where-the-console-is). **speed** fills the screen with text and says how fast it was drawn, in characters a second (the report goes wherever the console's output is).
 
 The screen is a text terminal, `//con`: 80 columns by 30 lines of 8 x 16 characters (MegaMono, from IBM Plex Mono), in the 16 CGA colours. It shows what's sent to it, the console or errors, and nothing else; reading `//con` reads the console's input. It understands the usual ANSI (VT100) escape sequences: cursor movement and positioning (`ESC [ A B C D E F G H d f`), erasing (`J`, `K`, `X`), inserting and deleting lines and characters (`L`, `M`, `@`, `P`), colours and attributes (`m`: bold, reverse, the 8 colours and their bright versions as foreground and background), saving and restoring the cursor (`s`, `u`, `ESC 7`, `ESC 8`), showing and hiding it (`ESC [ ?25h` / `l`), `ESC D`, `ESC E`, `ESC M` and `ESC c`. `ESC [ ?1049h` (as on an xterm) keeps the text and gives a program a clear screen, starting at the beginning of video memory, to draw on itself (as **showpcx** does); `ESC [ ?1049l` brings back the console's colours and text. If a program that asked for the screen ends without giving it back (a break, say), the monitor gives it back. Others are ignored, and questions such as the cursor position report aren't answered: programs that ask (kilo) assume 80 x 24. `set LINES 30` gives curses programs, and man, the whole screen.
 

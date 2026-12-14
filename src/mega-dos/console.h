@@ -30,10 +30,9 @@ SOFTWARE.
  * stderr) each go to one of the serial ports or the ACRTC-3's screen.
  *
  * With the ACRTC MODE jumper fitted (and the card there):
- *     input from SER2, output on the screen (//con), errors to SER1
+ *     input from SER2, output and errors on the screen (//con)
  * Without it:
- *     input from and output to SER1, errors on the screen if the card is
- *     there, otherwise to SER2
+ *     input from, and output and errors to, SER1
  */
 typedef enum {
     CON_SER1 = 0,               // //ser1: the DUART's port A

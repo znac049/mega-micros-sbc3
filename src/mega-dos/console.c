@@ -37,7 +37,7 @@ SOFTWARE.
 // Until console_route(), at startup, everything is on SER1
 con_dev_t console_in = CON_SER1;
 con_dev_t console_out = CON_SER1;
-con_dev_t console_err = CON_SER1;
+con_dev_t console_err = CON_SER1;      // always where console_out is
 
 static bool_t screen_mode = NO;
 
@@ -67,7 +67,7 @@ static bool_t screen_ready(void) {
  * on.
  */
 void console_route(bool_t want_screen) {
-    con_dev_t in, out, err;
+    con_dev_t in, out;
 
     if (want_screen && !screen_ready()) {
         printk("ACRTC MODE, but %s: the console stays on SER1\n",
@@ -78,24 +78,21 @@ void console_route(bool_t want_screen) {
     if (want_screen) {
         in = CON_SER2;
         out = CON_SCREEN;
-        err = CON_SER1;
     }
     else {
         in = CON_SER1;
         out = CON_SER1;
-        err = screen_ready() ? CON_SCREEN : CON_SER2;
     }
 
     // Say so where the console was, as it may be about to go elsewhere
-    if ((in != console_in) || (out != console_out) || (err != console_err)) {
-        printk("Console: input from %s, output to %s, errors to %s\n",
-               names[in], names[out], names[err]);
+    if ((in != console_in) || (out != console_out)) {
+        printk("Console: input from %s, output (and errors) to %s\n", names[in], names[out]);
     }
 
     console_flush();
     console_in = in;
     console_out = out;
-    console_err = err;
+    console_err = out;              // stderr goes with stdout
     screen_mode = want_screen;
 
     vfs_console_changed();
