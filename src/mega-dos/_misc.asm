@@ -121,6 +121,26 @@ mmu_get_tc::
                 move.l  (sp)+,d0
                 rts
 
+; void mmu_set_tt1(uint32_t tt)
+mmu_set_tt1::
+                lea     4(sp),a0
+                pmove   (a0),tt1
+                rts
+
+; uint32_t mmu_ptest(uint32_t addr, uint32_t *desc): PTESTR (supervisor data,
+; all levels) on addr; returns the MMUSR, and the last descriptor's address
+; in *desc
+mmu_ptest::
+                move.l  4(sp),a0
+                ptestr  #5,(a0),#7,a1
+                move.l  8(sp),a0
+                move.l  a1,(a0)
+                subq.l  #2,sp
+                pmove   psr,(sp)
+                moveq   #0,d0
+                move.w  (sp)+,d0
+                rts
+
 ; void mmu_clear_tt(void): the transparent translation registers off
 mmu_clear_tt::
                 clr.l   -(sp)

@@ -44,3 +44,5 @@ void mmu_set_crp(const uint32_t crp[2]);
 void mmu_set_tc(uint32_t tc);
 uint32_t mmu_get_tc(void);
 void mmu_clear_tt(void);
+void mmu_set_tt1(uint32_t tt);
+uint32_t mmu_ptest(uint32_t addr, uint32_t *desc);
