@@ -1,7 +1,7 @@
 # sbc3_glue.qsf - Quartus II 13.0sp1 settings for the SBC3 glue CPLD (IC3)
 set_global_assignment -name FAMILY MAX7000S
 # Change the speed grade to match the chip (-6, -7, -10 or -15).
-set_global_assignment -name DEVICE EPM7128SLC84-15
+set_global_assignment -name DEVICE EPM7128SLC84-6
 set_global_assignment -name TOP_LEVEL_ENTITY sbc3_glue
 set_global_assignment -name VERILOG_FILE sbc3_glue.v
 set_global_assignment -name RESERVE_ALL_UNUSED_PINS "AS INPUT TRI-STATED"
