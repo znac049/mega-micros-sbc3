@@ -61,6 +61,7 @@ extern bool_t acrtc_console;
 /* Set up the ACRTC-3 card and show a proof of life screen (acrtc.c) */
 bool_t acrtc_init(void);
 void acrtc_palette_reset(void);
+void acrtc_abort(void);         // stop a command part way, empty the FIFOs
 void handle_video_command(int argc, char *argv[]);
 void handle_palette_command(int argc, char *argv[]);
 

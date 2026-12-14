@@ -986,6 +986,8 @@ void acrtc_term_program_ended(pid_t pid) {
         return;
     }
     busy = YES;
+    acrtc_abort();              // it may have stopped part way through a command
+    forget_card_state();
     hide_cursor();
     state = ST_NORMAL;
     leave_alternate();

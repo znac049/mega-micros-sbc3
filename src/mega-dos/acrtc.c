@@ -246,6 +246,18 @@ void acrtc_palette_reset(void) {
     palette_init();
 }
 
+/*
+ * Stop whatever the card is doing and empty its FIFOs: a program that
+ * drew on it may have been stopped part way through sending a command,
+ * and what's sent next would be taken as the rest of it
+ */
+void acrtc_abort(void) {
+    reg_write(AR_CCR, ACRTC_CCR_ABT | CCR_GBM_4BPP);
+    reg_write(AR_CCR, CCR_GBM_4BPP);
+    (void)wait_status(ACRTC_SR_CED);
+    *ac_ar = AR_FIFO;
+}
+
 static bool_t parse_byte(const char *s, long max, uint8_t *out) {
     char *end;
     long n = strtol(s, &end, 0);
