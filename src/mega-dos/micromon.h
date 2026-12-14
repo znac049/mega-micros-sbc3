@@ -140,6 +140,7 @@ int create_rom_dev(block_device_t *dev);
 // cache_cmd.c
 void handle_dcache_cmd(int argc, char *argv[]);
 void handle_icache_cmd(int argc, char *argv[]);
+void handle_mmu_cmd(int argc, char *argv[]);
 
 
 // rm_cmd.c

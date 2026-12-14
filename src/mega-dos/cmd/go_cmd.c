@@ -36,6 +36,7 @@ SOFTWARE.
 #include <stdio.h>
 
 #include "micromon.h"
+#include "mmu.h"
 #include "expr.h"
 #include "env.h"
 
@@ -389,6 +390,16 @@ void handle_go_command(int argc, char *argv[]) {
         command_failed();
         printk("go: not from inside a program\n");
         return;
+    }
+
+    /*
+     * Code run by address (an OS loaded into RAM, say) may set up memory
+     * its own way, over the MMU's tables: turn the data cache and the MMU
+     * off first (mmu.c)
+     */
+    if (dcache_on() || mmu_on()) {
+        dcache_enable(NO, 0);
+        printk("go: data cache and MMU off\n");
     }
 
     argv[0] = program_name;

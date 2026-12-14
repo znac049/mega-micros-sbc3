@@ -437,6 +437,9 @@ void elf64_parse(struct GlobalVars *gv,struct LinkFile *lf,
           case SHT_PROGBITS:
           case SHT_NOBITS:
           case SHT_NOTE:
+          case SHT_INIT_ARRAY:    /* constructors: data, for the linker */
+          case SHT_FINI_ARRAY:    /* script to gather (Mega-DOS) */
+          case SHT_PREINIT_ARRAY:
             /* create a new section */
             elf64_section(gv,ehdr,u,shdr,i,shstrtab);
           default:
@@ -454,6 +457,9 @@ void elf64_parse(struct GlobalVars *gv,struct LinkFile *lf,
           case SHT_NOTE:
           case SHT_PROGBITS:
           case SHT_NOBITS:
+          case SHT_INIT_ARRAY:
+          case SHT_FINI_ARRAY:
+          case SHT_PREINIT_ARRAY:
             break;
           case SHT_SYMTAB:
             elf64_symbols(gv,ehdr,u,shdr);  /* symbol definitions */

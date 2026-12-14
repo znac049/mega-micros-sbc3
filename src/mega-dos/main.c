@@ -97,6 +97,7 @@ static command_t commands[] = {
     {"load",        2, COMMAND, {handle_load_command},      VEC},
     {"memtest",     4, COMMAND, {handle_memtest_command},   VEC},
     {"mkdir",       0, COMMAND, {handle_mkdir_command},     VEC},
+    {"mmu",         0, COMMAND, {handle_mmu_cmd},           VEC},
     {"mount",       0, COMMAND, {handle_mount_command},     VEC},
     {"palette",     0, COMMAND, {handle_palette_command},   VEC},
     {"pallette",    0, ALIAS,   {.cmd = "palette"},         VEC},

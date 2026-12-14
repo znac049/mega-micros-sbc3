@@ -3,7 +3,8 @@
  * program.ld: it doesn't know STARTUP, OUTPUT_FORMAT, INCLUDE, REGION_ALIAS,
  * MEMORY regions or DEFINED(). The layout is the same - the program at
  * _PROGRAM_BASE (keep it the same as memory.ld's), then its read-only
- * data, the constructor and destructor arrays, its data and bss - so
+ * data, then its data (starting with the constructor and destructor
+ * arrays) and bss - so
  * crt0 and libmega find what they expect.
  *
  *   vlink -b elf32m68k -T/<disk>/lib/program.ld -L/<disk>/lib -o prog \
@@ -32,8 +33,17 @@ SECTIONS
     _rodata_start = .;
     *(.rodata*)
     _rodata_end = .;
+  }
 
-    /* What crt0 calls before main(), and exit() calls last, in reverse */
+  .data ALIGN(4) :
+  {
+    _data_start = .;
+
+    /*
+     * What crt0 calls before main(), and exit() calls last, in reverse.
+     * Here, not in .rodata: the compiler marks the arrays writable, and
+     * vlink would warn about .rodata becoming writable in every link.
+     */
     . = ALIGN(4);
     __init_array_start = .;
     KEEP(*(.preinit_array))
@@ -46,11 +56,7 @@ SECTIONS
     KEEP(*(SORT(.fini_array.*)))
     KEEP(*(.fini_array))
     __fini_array_end = .;
-  }
 
-  .data ALIGN(4) :
-  {
-    _data_start = .;
     *(DATA)
     *(.data*)
     . = ALIGN(4);

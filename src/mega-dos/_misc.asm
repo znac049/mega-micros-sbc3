@@ -98,6 +98,38 @@ illegal_inst:
                 rte
 
 
+; The MMU (mmu.c)
+;
+; void mmu_set_crp(const uint32_t crp[2]): the CPU root pointer
+mmu_set_crp::
+                move.l  4(sp),a0
+                pmove   (a0),crp
+                pflusha
+                rts
+
+; void mmu_set_tc(uint32_t tc): the translation control register (0: off)
+mmu_set_tc::
+                lea     4(sp),a0
+                pmove   (a0),tc
+                pflusha
+                rts
+
+; uint32_t mmu_get_tc(void)
+mmu_get_tc::
+                subq.l  #4,sp
+                pmove   tc,(sp)
+                move.l  (sp)+,d0
+                rts
+
+; void mmu_clear_tt(void): the transparent translation registers off
+mmu_clear_tt::
+                clr.l   -(sp)
+                pmove   (sp),tt0
+                pmove   (sp),tt1
+                addq.l  #4,sp
+                rts
+
+
 ; int call_on_stack(uint32_t fn, int argc, char *argv[], void *stack_top)
 ;
 ; Call fn(argc, argv) on a stack of its own, growing down from stack_top,

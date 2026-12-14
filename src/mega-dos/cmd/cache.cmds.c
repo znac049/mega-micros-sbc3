@@ -23,6 +23,7 @@ SOFTWARE.
 */
 
 #include <ctype.h>
+#include <string.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -31,6 +32,7 @@ SOFTWARE.
 #include <errno.h>
 
 #include "micromon.h"
+#include "mmu.h"
 
 /* Cache Control Registers (CACR) bits */
 #define CA_EI       (1<<0)
@@ -79,19 +81,40 @@ void handle_icache_cmd(int argc, char *argv[]) {
     set_cacr(cacr);
 }
 
+static void show_caches(uint32_t cacr) {
+    const int areas = dcache_areas();
+
+    printk("CACR=$%08x: data cache %s", cacr, dcache_on() ? "on" : "off");
+    if (dcache_on()) {
+        printk(" (%s)", (areas == CACHE_ALL) ? "RAM and ROM" : (areas == CACHE_RAM) ? "RAM only" : "ROM only");
+    }
+    printk(", MMU %s (TC=$%08x)\n", mmu_on() ? "on" : "off", mmu_get_tc());
+}
+
+/*
+ * dcache [on|off]: the data cache, for RAM and ROM; never the I/O devices
+ * at $800000-$BFFFFF. It needs the MMU on (mmu.c), with them marked as not
+ * to be cached, so the two go on and off together.
+ */
 void handle_dcache_cmd(int argc, char *argv[]) {
     int target;
     uint32_t cacr = get_cacr();
 
     if (argc == 1) {
-        printk("CACR=$%08x\n", cacr);
+        show_caches(cacr);
+        return;
+    }
 
+    if ((argc == 3) && (strcmp(argv[1], "on") == 0) &&
+        ((strcmp(argv[2], "ram") == 0) || (strcmp(argv[2], "rom") == 0))) {
+        // Only RAM, or only the ROM, cached: to find what goes wrong
+        dcache_enable(YES, (argv[2][1] == 'a') ? CACHE_RAM : CACHE_ROM);
         return;
     }
 
     if (argc != 2) {
         command_failed();
-        printk("usage: %s [ <on> | <off> ]\n", argv[0]);
+        printk("usage: %s [ on [ram | rom] | off ]\n", argv[0]);
         return;
     }
 
@@ -102,16 +125,35 @@ void handle_dcache_cmd(int argc, char *argv[]) {
         return;
     }
 
-    if (target == YES) {
-        /* We want to enable the cache, starting with it empty */
-        cacr |= CA_ED | CA_CD;
-    }
-    else {
-        /* we want to disable the cache */
-        cacr &= ~CA_ED;     /* Disable */
-        cacr |= CA_CD;      /* Clear */
+    dcache_enable((target == YES) ? YES : NO, CACHE_ALL);
+}
+
+/*
+ * mmu [on|off]: the MMU by itself, with the data cache's tables (which
+ * map every address to itself), but the data cache left as it is: to
+ * test the tables without the cache
+ */
+void handle_mmu_cmd(int argc, char *argv[]) {
+    int target;
+
+    if (argc == 1) {
+        show_caches(get_cacr());
+        return;
     }
 
-    set_cacr(cacr);
+    target = (argc == 2) ? parse_truth(argv[1]) : NOT_OK;
+    if (target == NOT_OK) {
+        command_failed();
+        printk("usage: %s [ on | off ]\n", argv[0]);
+        return;
+    }
+
+    if ((target == NO) && dcache_on()) {
+        command_failed();
+        printk("%s: the data cache needs it: dcache off first\n", argv[0]);
+        return;
+    }
+
+    mmu_enable((target == YES) ? YES : NO, CACHE_ALL);
 }
 
