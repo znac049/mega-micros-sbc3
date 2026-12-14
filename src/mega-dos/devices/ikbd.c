@@ -58,7 +58,8 @@ SOFTWARE.
 
 #define IKBD_BAUD       9600    // the SBC-3's ATmega328 (a real IKBD: 7812.5)
 #define IKBD_PROBE_MS   400     // how long to wait for the answer to a reset
-#define IKBD_TRIES      2
+#define IKBD_TRIES      3
+#define IKBD_SETTLE_MS  100     // after changing SER2's speed, before the reset
 
 #define IKBD_RESET_1    0x80
 #define IKBD_RESET_2    0x01
@@ -353,6 +354,16 @@ bool_t ikbd_probe(void) {
     if (bios_set_baud(1, IKBD_BAUD) == NOT_OK) {
         duart_default_baud(1);
         return NO;
+    }
+
+    /*
+     * Changing the speed (or SER2 starting up, at power-on) can put a glitch
+     * on the line, which the controller takes as a byte. If that looks like
+     * the start of a command with parameters, the reset that follows straight
+     * after would be taken as them. KEMOJO drops a command left half-received
+     * for 50 ms, so wait longer than that first.
+     */
+    for (uint32_t start = ticks(); (ticks() - start) < IKBD_SETTLE_MS; ) {
     }
 
     for (int tries = 0; (tries < IKBD_TRIES) && !found; tries++) {
