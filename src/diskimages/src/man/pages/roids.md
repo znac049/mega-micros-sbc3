@@ -55,10 +55,11 @@ stops it.
 It needs the ACRTC-3 and the PS/2 keyboard (it uses the key presses and
 releases, BIOS_KEYS). Pause/Break stops it at any time.
 
-The game runs at 60 steps a second, however fast it's drawn. Each picture
-is drawn on one of two pages of video memory while the other is shown,
-and they're swapped in the vertical blank; the lines on a page are rubbed
-out by drawing them again in black, rather than clearing the page.
+The game runs at 60 steps a second, however fast it's drawn. There are
+three pages of video memory: one is shown, one has just been, and the next
+picture is drawn on the third, so a page is never drawn on while it might
+still be on the screen. The lines on a page are rubbed out by drawing them
+again in black, rather than clearing the page.
 
 The ship, rocks and wedges are the original's shapes, and its shields,
 torpedoes and points work as the original's source has them; the rest is

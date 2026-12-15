@@ -35,9 +35,12 @@ SOFTWARE.
  * source, the rest is written to behave like it.
  *
  * The screen is drawn as vectors: every line is an ALINE command to the
- * ACRTC. There are two pages of video memory, one shown while the other
- * is drawn, swapped in the vertical blank. Each page keeps a list of the
- * lines drawn on it, and they're drawn again in black to rub them out
+ * ACRTC. There are three pages of video memory: one is shown, one has just
+ * been, and the next picture is drawn on the third, so a page is never
+ * drawn on until it's been off the screen for a whole frame, and the pages
+ * can be swapped at any time. (The raster count can't be used to time the
+ * swaps: it reads wrongly when it's read often.) Each page keeps a list of
+ * the lines drawn on it, and they're drawn again in black to rub them out
  * before its next picture, which is far quicker than clearing the page.
  *
  * -t draws a test picture instead (lines in every direction and colour,
@@ -72,7 +75,6 @@ SOFTWARE.
 #define SR_WFE          0x01            /* write FIFO empty */
 
 #define AR_FIFO         0x00
-#define AR_RCR          0x80            /* raster count */
 #define AR_SARH1        0xcc            /* base screen start address */
 #define AR_SARL1        0xce
 
@@ -94,12 +96,12 @@ SOFTWARE.
 #define FIFO_WORDS      8               /* words free when the FIFO's empty */
 #define POLL_LIMIT      200000L
 
-/* Two pages of video memory (512KB): a picture is 76800 words */
-#define PAGE_WORDS      0x13000UL
+/* Three pages of video memory (512KB): a picture is 76800 words */
+#define PAGES           3
+static const uint32_t page_addr[PAGES] = { 0x00000, 0x13000, 0x26000 };
 
-/* Rasters in the vertical blank (VDR: the display starts 32 after sync) */
-#define BLANK_FROM      512
-#define BLANK_TO        24
+/* A page that's been taken off the screen is left this long: a frame and a bit */
+#define HIDDEN_MS       18
 
 #define DAC_WRITE_ADDR  0
 #define DAC_PALETTE     1
@@ -110,7 +112,6 @@ SOFTWARE.
 #define HW_SR()         (*ACRTC_SR)
 #define HW_AR(r)        (*ACRTC_AR = (r))
 #define HW_DR(w)        (*ACRTC_DR = (w))
-#define HW_DR_READ()    (*ACRTC_DR)
 #define HW_DAC(r, v)    (*(volatile uint16_t *)(RAMDAC_BASE + 2 * (r)) = (v))
 #endif
 
@@ -211,7 +212,7 @@ static uint16_t ptr_lo(uint32_t addr)
 
 static void clear_page(int page)
 {
-    const uint32_t addr = page * PAGE_WORDS;
+    const uint32_t addr = page_addr[page];
 
     put(CMD_WPR | PR_RWPH);
     put(ptr_hi(addr));
@@ -223,37 +224,15 @@ static void clear_page(int page)
     put((uint16_t)-(H - 1));
 }
 
-static uint16_t raster(void)
-{
-    uint16_t r;
-
-    HW_AR(AR_RCR);
-    r = HW_DR_READ() & 0x0fff;
-    HW_AR(AR_FIFO);
-    return r;
-}
-
 static void show_page(int page)
 {
-    const uint32_t addr = page * PAGE_WORDS;
+    const uint32_t addr = page_addr[page];
 
-    HW_AR(AR_SARH1);
-    HW_DR((uint16_t)((addr >> 16) & 0x0f));
     HW_AR(AR_SARL1);
     HW_DR((uint16_t)(addr & 0xffff));
+    HW_AR(AR_SARH1);
+    HW_DR((uint16_t)((addr >> 16) & 0x0f));
     HW_AR(AR_FIFO);
-}
-
-/* Until the vertical blank (or a while, if the raster count isn't moving) */
-static void wait_blank(void)
-{
-    for (long n = 0; n < 40000L; n++) {
-        const uint16_t r = raster();
-
-        if ((r >= BLANK_FROM) || (r < BLANK_TO)) {
-            return;
-        }
-    }
 }
 
 /* ---------------------------------------------------------------------- */
@@ -266,9 +245,11 @@ typedef struct {
     int16_t x0, y0, x1, y1;
 } seg_t;
 
-static seg_t segs[2][MAX_SEGS];
-static int nsegs[2];
-static int back = 1;                    /* the page being drawn (0 is showing) */
+static seg_t segs[PAGES][MAX_SEGS];
+static int nsegs[PAGES];
+static int back = 1;                    /* the page being drawn */
+static int shown;                       /* the page on the screen */
+static uint32_t hidden_at[PAGES];       /* when it was taken off the screen */
 static int colour = -1;
 static int pen_x, pen_y;
 
@@ -390,7 +371,11 @@ static void dot(int x, int y, int c)
 /* Start a picture on the hidden page: rub out what was there */
 static void begin_frame(void)
 {
-    const uint32_t addr = back * PAGE_WORDS;
+    const uint32_t addr = page_addr[back];
+
+    /* Not until the ACRTC can't still be showing it */
+    while (ticks() - hidden_at[back] < HIDDEN_MS) {
+    }
 
     put(CMD_ORG);
     put(ptr_hi(addr));
@@ -408,15 +393,16 @@ static void begin_frame(void)
     nsegs[back] = 0;
 }
 
-/* Finished: show it at the next vertical blank */
+/* Finished: show it (from the next frame), and start on the next page */
 static void end_frame(void)
 {
     if (gfx_ok && !wait_status(SR_WFE | SR_CED)) {
         gfx_ok = 0;
     }
-    wait_blank();
     show_page(back);
-    back ^= 1;
+    hidden_at[shown] = ticks();
+    shown = back;
+    back = (back + 1) % PAGES;
     fifo_room = 0;
 }
 
@@ -1793,7 +1779,7 @@ static void test_picture(void)
 {
     uint32_t last = ticks(), frames = 0, fps = 0;
     int a = 0;
-    char buf[32];
+    char buf[96];
 
     for (;;) {
         read_keys();
@@ -1952,9 +1938,11 @@ int main(int argc, char *argv[])
     }
     HW_AR(AR_FIFO);
     write_palette();
-    clear_page(0);
-    clear_page(1);
+    for (int i = 0; i < PAGES; i++) {
+        clear_page(i);
+    }
     show_page(0);
+    shown = 0;
     back = 1;
 
     if (test) {
