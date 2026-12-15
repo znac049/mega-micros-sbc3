@@ -61,19 +61,27 @@ void handle_keyboard_command(int argc, char *argv[]) {
 
     if (argc != 2) {
         command_failed();
-        printk("usage: %s [probe|on|off|uk|us|help]\n", argv[0]);
+        printk("usage: %s [probe|reset|on|off|uk|us|help]\n", argv[0]);
         return;
     }
 
     if (is_command(cmd, "help", 2, ANY) == YES) {
         printk("%s on its own says whether the keyboard controller is on SER2.\n", argv[0]);
         printk("  probe       look for it again (SER2 changes speed while it looks)\n");
+        printk("  reset       reset it (an SBC-4's, through the DUART's OP5), then look for it\n");
         printk("  on          treat SER2 as the keyboard controller, without asking\n");
         printk("  off         treat SER2 as a plain serial port\n");
         printk("  uk | us     the keyboard's layout\n");
         printk("Pause/Break, or Ctrl-Alt-Delete, on the keyboard is a break, when it's the console's input.\n");
     }
     else if (is_command(cmd, "probe", 2, ANY) == YES) {
+        if (ikbd_probe() == NO) {
+            command_failed();
+        }
+        keyboard_status();
+    }
+    else if (is_command(cmd, "reset", 3, ANY) == YES) {
+        ikbd_hardware_reset();
         if (ikbd_probe() == NO) {
             command_failed();
         }

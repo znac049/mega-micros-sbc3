@@ -326,10 +326,10 @@ Turns the 68030's instruction cache on or off (emptying it either way), or on it
 ### keyboard - the keyboard controller on SER2
 #### Synopsis
 ```
-keyboard [probe | on | off | uk | us]
+keyboard [probe | reset | on | off | uk | us]
 ```
 #### Details
-On its own, says whether SER2 is the keyboard controller (see [The keyboard](#the-keyboard)), and the layout. **probe** looks for it again, as at startup. **on** treats SER2 as the keyboard controller without asking (at 9600 baud), and **off** as a plain serial port again, at its usual speed. **uk** and **us** choose the layout, and can go in **/rom0/etc/rc** or a profile.
+On its own, says whether SER2 is the keyboard controller (see [The keyboard](#the-keyboard)), and the layout. **probe** looks for it again, as at startup. **reset** resets it first: on the SBC-4 the controller's RESET is the DUART's OP5, not the board's reset, and the monitor pulses it at startup too (on the SBC-3, OP5 just lights an LED for a moment). **on** treats SER2 as the keyboard controller without asking (at 9600 baud), and **off** as a plain serial port again, at its usual speed. **uk** and **us** choose the layout, and can go in **/rom0/etc/rc** or a profile.
 
 ### load - load a program from the console port.
 #### Synopsis

@@ -40,7 +40,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 150;
+static int MAGIC_BUILD_NUMBER = 154;
 
 
 uint32_t ram_low_size;
@@ -364,8 +364,10 @@ void setup(void) {
     /*
      * Is SER2 the keyboard controller (the ATmega328 that makes a PS/2
      * keyboard into an Atari IKBD), or the USB2 connector? It depends on
-     * two jumpers, which we can't read, so ask it.
+     * two jumpers, which we can't read, so ask it. On the SBC-4 it's reset
+     * first (through the DUART's OP5): the board's reset doesn't reach it.
      */
+    ikbd_hardware_reset();
     if (ikbd_probe()) {
         printk("Atari keyboard controller on SER2\n");
     }

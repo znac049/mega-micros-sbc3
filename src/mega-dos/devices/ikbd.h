@@ -12,6 +12,10 @@
  * escape sequences for the cursor and function keys - so //ser2 (and the
  * console, when its input is SER2) reads like a terminal. The mouse and
  * joysticks are turned off.
+ *
+ * On the SBC-4 the controller's RESET is the DUART's OP5, rather than the
+ * board's reset: ikbd_hardware_reset() pulses it, at startup before the
+ * probe. (On the SBC-3, OP5 only lights an LED.)
  */
 
 typedef enum {
@@ -22,6 +26,7 @@ typedef enum {
 extern volatile bool_t ikbd_present;
 
 bool_t ikbd_probe(void);            // look for it, and use it if it's there
+void ikbd_hardware_reset(void);     // SBC-4: reset the ATmega (OP5), and let it start
 void ikbd_enable(bool_t on);        // use it (or not) without asking
 void ikbd_set_layout(kbd_layout_t layout);
 kbd_layout_t ikbd_layout(void);

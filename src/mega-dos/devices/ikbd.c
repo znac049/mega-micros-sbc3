@@ -62,10 +62,14 @@ SOFTWARE.
 #include "micromon.h"
 #include "console.h"
 #include "ikbd.h"
+#include "duart.h"
 
 #define IKBD_BAUD       9600    // the SBC-3's ATmega328 (a real IKBD: 7812.5)
 #define IKBD_PROBE_MS   400     // how long to wait for the answer to a reset
 #define IKBD_TRIES      3
+#define IKBD_RESET_OP   0x20    // SBC-4: OP5 is the ATmega's RESET (low: reset)
+#define IKBD_RESET_MS   100     // how long it's held in reset
+#define IKBD_START_MS   150     // then: its start-up delay (up to 65ms) and setup()
 #define IKBD_SETTLE_MS  100     // after changing SER2's speed, before the reset
 
 #define IKBD_RESET_1    0x80
@@ -500,6 +504,24 @@ void ikbd_enable(bool_t on) {
         duart_default_baud(1);
         discard_input();
     }
+}
+
+static void wait_ms(uint32_t ms) {
+    for (uint32_t start = ticks(); (ticks() - start) < ms; ) {
+    }
+}
+
+/*
+ * SBC-4: the ATmega's RESET is the DUART's OP5, and only the monitor resets
+ * it (so a hung one can be got going again). An OP pin is low while its
+ * bit is set. It's held in reset, let go, and given time to start before
+ * anything's sent to it. On the SBC-3, OP5 lights an LED for a moment.
+ */
+void ikbd_hardware_reset(void) {
+    *duart_opr_set = IKBD_RESET_OP;         // RESET low
+    wait_ms(IKBD_RESET_MS);
+    *duart_opr_reset = IKBD_RESET_OP;       // and high: it starts
+    wait_ms(IKBD_START_MS);
 }
 
 /*
