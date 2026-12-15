@@ -10,6 +10,9 @@
  *   #GET <url>     fetch a URL over HTTP or HTTPS
  *   #INFO          report the bridge's version and network state
  *
+ * An SH1107 OLED on I2C (the same card as SBC-3's), if fitted, shows the
+ * IP address and what the bridge is doing.
+ *
  * Target: ESP-IDF v5.3 - v5.5 (PlatformIO espressif32 @ 6.13.0).
  */
 #include <stdarg.h>
@@ -29,6 +32,7 @@
 #include "esp_crt_bundle.h"
 
 #include "netbridge_proto.h"
+#include "oled_status.h"
 
 static const char *TAG = "nbridge";
 
@@ -54,6 +58,11 @@ static const char *TAG = "nbridge";
 #define ACK_TIMEOUT_MS      3000    /* host may be writing to CF meanwhile */
 #define MAX_TRIES           10
 
+/* Status display (optional): SH1107 on I2C. IO32/IO33 are the header pins
+ * marked CFG and 485_EN; neither is used for anything else here. */
+#define OLED_SDA_GPIO   33
+#define OLED_SCL_GPIO   32
+
 /* WT32-ETH01 Ethernet wiring */
 #define ETH_PHY_ADDR    1
 #define ETH_MDC_GPIO    23
@@ -68,6 +77,8 @@ static EventGroupHandle_t net_ev;
 #define EV_LINK_UP  BIT1
 
 /* ---- Frames ----------------------------------------------------------- */
+
+#define L_RESULT_LINE   7       /* status display line for results */
 
 typedef enum { TX_OK, TX_ABORTED, TX_FAILED } tx_result_t;
 
@@ -169,6 +180,9 @@ static void send_text(uint8_t type, const char *fmt, ...)
         n = sizeof(msg) - 1;
     }
     ESP_LOGI(TAG, "%c: %s", type, msg);
+    if (type == NB_F_ERROR) {
+        oled_status_line(L_RESULT_LINE, "%s", msg);
+    }
     send_frame(type, msg, (uint16_t)n);
 }
 
@@ -178,6 +192,70 @@ static void put_be32(uint8_t *p, uint32_t v)
     p[1] = (uint8_t)(v >> 16);
     p[2] = (uint8_t)(v >> 8);
     p[3] = (uint8_t)v;
+}
+
+/* ---- Status display ---------------------------------------------------- */
+
+/*
+ * Line 0  title          Line 4  "Last request"
+ * Line 1  Ethernet state Line 5  what it was
+ * Line 2  IP address     Line 6  host
+ * Line 3                 Line 7  progress / result
+ */
+enum { L_TITLE, L_ETH, L_IP, L_REQ = 4, L_WHAT, L_HOST, L_RESULT = L_RESULT_LINE };
+
+static void show_network(void)
+{
+    EventBits_t b = xEventGroupGetBits(net_ev);
+    esp_netif_ip_info_t ip = {0};
+
+    if (!(b & EV_LINK_UP)) {
+        oled_status_line(L_ETH, "Ethernet down");
+        oled_status_blank(L_IP);
+        return;
+    }
+    if (!(b & EV_GOT_IP)) {
+        oled_status_line(L_ETH, "Waiting for DHCP");
+        oled_status_blank(L_IP);
+        return;
+    }
+    esp_netif_get_ip_info(eth_netif, &ip);
+    oled_status_line(L_ETH, "Ethernet up");
+    oled_status_line(L_IP, IPSTR, IP2STR(&ip.ip));
+}
+
+/* The host part of a URL, for the display */
+static void show_host(const char *url)
+{
+    const char *p = strstr(url, "://");
+    p = p ? p + 3 : url;
+    int n = (int)strcspn(p, "/?#:");
+    oled_status_line(L_HOST, "%.*s", n, p);
+}
+
+/* 12345, 123K, 12.3M: fits in the 16 columns with a label */
+static void fmt_size(char *buf, size_t n, uint32_t v)
+{
+    if (v < 100000) {
+        snprintf(buf, n, "%u", (unsigned)v);
+    } else if (v < 10000000) {
+        snprintf(buf, n, "%uK", (unsigned)(v / 1024));
+    } else {
+        snprintf(buf, n, "%u.%uM", (unsigned)(v >> 20), (unsigned)(((v & 0xFFFFF) * 10) >> 20));
+    }
+}
+
+static void show_progress(uint32_t got, int64_t length)
+{
+    char a[12], b[12];
+
+    fmt_size(a, sizeof(a), got);
+    if (length > 0) {
+        fmt_size(b, sizeof(b), (uint32_t)length);
+        oled_status_line(L_RESULT, "%s/%s", a, b);
+    } else {
+        oled_status_line(L_RESULT, "%s bytes", a);
+    }
 }
 
 /* ---- Requests --------------------------------------------------------- */
@@ -215,6 +293,10 @@ static int read_full(esp_http_client_handle_t c, uint8_t *buf, int want)
 static void do_get(const char *url)
 {
     static uint8_t body[NB_MAX_PAYLOAD];
+
+    oled_status_line(L_WHAT, "GET");
+    show_host(url);
+    oled_status_line(L_RESULT, "Connecting...");
 
     if (strncasecmp(url, "http://", 7) != 0 && strncasecmp(url, "https://", 8) != 0) {
         send_text(NB_F_ERROR, "only http:// and https:// URLs are supported");
@@ -285,10 +367,12 @@ static void do_get(const char *url)
     hdr[1] = (uint8_t)status;
     put_be32(&hdr[2], (length < 0 || length > 0xFFFFFFFELL) ? NB_UNKNOWN_LEN : (uint32_t)length);
     ESP_LOGI(TAG, "HTTP %d, length %lld", status, (long long)length);
+    oled_status_line(L_WHAT, "GET  HTTP %d", status);
 
     /* The host answers the header with CAN if it doesn't want the body
      * (an error status, say) */
     if (send_frame(NB_F_HEADER, hdr, sizeof(hdr)) != TX_OK) {
+        oled_status_line(L_RESULT, (status / 100 == 2) ? "Host cancelled" : "Not fetched");
         goto out;
     }
 
@@ -303,9 +387,11 @@ static void do_get(const char *url)
             break;
         }
         if (send_frame(NB_F_DATA, body, (uint16_t)n) != TX_OK) {
+            oled_status_line(L_RESULT, "Host stopped");
             goto out;
         }
         total += (uint32_t)n;
+        show_progress(total, length);
     }
 
     if (length >= 0 && (int64_t)total != length) {
@@ -317,6 +403,11 @@ static void do_get(const char *url)
     put_be32(end, total);
     send_frame(NB_F_END, end, sizeof(end));
     ESP_LOGI(TAG, "done, %u bytes", (unsigned)total);
+    {
+        char sz[12];
+        fmt_size(sz, sizeof(sz), total);
+        oled_status_line(L_RESULT, "Done, %s", sz);
+    }
 
 out:
     esp_http_client_cleanup(c);
@@ -356,6 +447,9 @@ static void handle_request(char *line)
     if (strcasecmp(line, "GET") == 0 && arg && *arg) {
         do_get(arg);
     } else if (strcasecmp(line, "INFO") == 0) {
+        oled_status_line(L_WHAT, "INFO");
+        oled_status_blank(L_HOST);
+        oled_status_blank(L_RESULT);
         do_info();
     } else {
         send_text(NB_F_ERROR, "unknown request '%s'", line);
@@ -430,15 +524,19 @@ static void net_event_handler(void *arg, esp_event_base_t base, int32_t id, void
     if (base == ETH_EVENT && id == ETHERNET_EVENT_CONNECTED) {
         ESP_LOGI(TAG, "Ethernet link up");
         xEventGroupSetBits(net_ev, EV_LINK_UP);
+        show_network();
     } else if (base == ETH_EVENT && id == ETHERNET_EVENT_DISCONNECTED) {
         ESP_LOGW(TAG, "Ethernet link down");
         xEventGroupClearBits(net_ev, EV_LINK_UP | EV_GOT_IP);
+        show_network();
     } else if (base == IP_EVENT && id == IP_EVENT_ETH_GOT_IP) {
         ip_event_got_ip_t *e = data;
         ESP_LOGI(TAG, "Ethernet IP " IPSTR, IP2STR(&e->ip_info.ip));
         xEventGroupSetBits(net_ev, EV_GOT_IP);
+        show_network();
     } else if (base == IP_EVENT && id == IP_EVENT_ETH_LOST_IP) {
         xEventGroupClearBits(net_ev, EV_GOT_IP);
+        show_network();
     }
 }
 
@@ -483,6 +581,14 @@ void app_main(void)
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
+
+    if (oled_status_init(OLED_SDA_GPIO, OLED_SCL_GPIO) == ESP_OK) {
+        oled_status_line(L_TITLE, "netbridge %s", FW_VERSION);
+        oled_status_inverse(L_TITLE, true);
+        oled_status_line(L_ETH, "Ethernet down");
+        oled_status_line(L_REQ, "Last request:");
+        oled_status_line(L_WHAT, "none");
+    }
 
     eth_init();
     uart_init();

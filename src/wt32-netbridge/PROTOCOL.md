@@ -28,6 +28,20 @@ The log (requests, HTTP status, retries) comes out of UART0 at 115200.
 | IO15 (CTS) | RTS (DUART OP1) | 3.3V only, strongly recommended |
 | GND | GND | |
 
+### Status display (optional)
+
+An SH1107 128x128 OLED on I2C, the same card as on SBC-3, shows the
+bridge's IP address and the last request as it runs (host, HTTP status,
+bytes so far). The code is in `src/wt32-common`. Without a display the
+bridge runs as normal; the log just says it didn't find one.
+
+| WT32-ETH01 | OLED card |
+|---|---|
+| IO33 (485_EN) | SDA |
+| IO32 (CFG) | SCL |
+| 3V3 | VCC |
+| GND | GND |
+
 This is the same wiring as the PPP router, so one cable does for both.
 
 SER2 has only a 16-byte receive buffer, and the DUART driver drops RTS

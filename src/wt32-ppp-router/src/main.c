@@ -5,6 +5,9 @@
  * gets PPP_PEER_ADDR; traffic is NATed out of the LAN8720 Ethernet port,
  * which takes its own address via DHCP.
  *
+ * An SH1107 OLED on I2C (the same card as SBC-3's), if fitted, shows the
+ * Ethernet address and the state of the PPP link.
+ *
  * Target: ESP-IDF v5.3 - v5.5.
  */
 #include <string.h>
@@ -22,6 +25,8 @@
 #include "lwip/lwip_napt.h"
 #include "netif/ppp/pppapi.h"
 #include "netif/ppp/pppos.h"
+
+#include "oled_status.h"
 
 static const char *TAG = "pppr";
 
@@ -43,6 +48,11 @@ static const char *TAG = "pppr";
 #define PPP_PEER_ADDR   "10.42.0.2"
 #define PPP_FALLBACK_DNS "1.1.1.1"
 
+/* Status display (optional): SH1107 on I2C. IO32/IO33 are the header pins
+ * marked CFG and 485_EN; neither is used for anything else here. */
+#define OLED_SDA_GPIO   33
+#define OLED_SCL_GPIO   32
+
 /* WT32-ETH01 Ethernet wiring */
 #define ETH_PHY_ADDR    1
 #define ETH_MDC_GPIO    23
@@ -56,6 +66,22 @@ static struct netif ppp_if;
 static esp_netif_t *eth_netif;
 static EventGroupHandle_t ev;
 #define EV_PPP_DOWN BIT0
+
+/* ---- Status display ---------------------------------------------------- */
+
+/*
+ * Line 0  title           Line 4  PPP state
+ * Line 1  Ethernet state  Line 5  our PPP address
+ * Line 2  Ethernet IP     Line 6  peer's address
+ * Line 3                  Line 7  DNS given to the peer
+ */
+enum { L_TITLE, L_ETH, L_ETH_IP, L_PPP = 4, L_PPP_ME, L_PPP_PEER, L_PPP_DNS };
+
+static void show_ppp_addresses(const char *me, const char *peer)
+{
+    oled_status_line(L_PPP_ME, "me   %s", me);
+    oled_status_line(L_PPP_PEER, "peer %s", peer);
+}
 
 /* lwIP -> UART */
 static u32_t ppp_output_cb(ppp_pcb *pcb, const void *data, u32_t len, void *ctx)
@@ -72,12 +98,20 @@ static void ppp_status_cb(ppp_pcb *pcb, int err, void *ctx)
     if (err == PPPERR_NONE) {
         ESP_LOGI(TAG, "PPP up: local %s", ip4addr_ntoa(netif_ip4_addr(nif)));
         ESP_LOGI(TAG, "        peer  %s", ip4addr_ntoa(netif_ip4_gw(nif)));
+        oled_status_line(L_PPP, "PPP up  %d", PPP_BAUD);
+        {
+            char me[16];
+            /* ip4addr_ntoa uses one static buffer, so copy the first */
+            strlcpy(me, ip4addr_ntoa(netif_ip4_addr(nif)), sizeof(me));
+            show_ppp_addresses(me, ip4addr_ntoa(netif_ip4_gw(nif)));
+        }
         /* NAT everything that arrives on the PPP interface. */
         ip_napt_enable(netif_ip4_addr(nif)->addr, 1);
         return;
     }
 
     ESP_LOGW(TAG, "PPP down (err %d), will listen again", err);
+    oled_status_line(L_PPP, "PPP down");
     xEventGroupSetBits(ev, EV_PPP_DOWN);
 }
 
@@ -121,11 +155,24 @@ static void uart_init(void)
 
 static void eth_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
-    if (base == ETH_EVENT && id == ETHERNET_EVENT_CONNECTED)    ESP_LOGI(TAG, "Ethernet link up");
-    if (base == ETH_EVENT && id == ETHERNET_EVENT_DISCONNECTED) ESP_LOGW(TAG, "Ethernet link down");
+    if (base == ETH_EVENT && id == ETHERNET_EVENT_CONNECTED) {
+        ESP_LOGI(TAG, "Ethernet link up");
+        oled_status_line(L_ETH, "Waiting for DHCP");
+    }
+    if (base == ETH_EVENT && id == ETHERNET_EVENT_DISCONNECTED) {
+        ESP_LOGW(TAG, "Ethernet link down");
+        oled_status_line(L_ETH, "Ethernet down");
+        oled_status_blank(L_ETH_IP);
+    }
     if (base == IP_EVENT && id == IP_EVENT_ETH_GOT_IP) {
         ip_event_got_ip_t *e = data;
         ESP_LOGI(TAG, "Ethernet IP " IPSTR, IP2STR(&e->ip_info.ip));
+        oled_status_line(L_ETH, "Ethernet up");
+        oled_status_line(L_ETH_IP, IPSTR, IP2STR(&e->ip_info.ip));
+    }
+    if (base == IP_EVENT && id == IP_EVENT_ETH_LOST_IP) {
+        oled_status_line(L_ETH, "Lost DHCP lease");
+        oled_status_blank(L_ETH_IP);
     }
 }
 
@@ -160,6 +207,7 @@ static void eth_init(void)
 
     ESP_ERROR_CHECK(esp_event_handler_register(ETH_EVENT, ESP_EVENT_ANY_ID, eth_event_handler, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, eth_event_handler, NULL));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_LOST_IP, eth_event_handler, NULL));
     ESP_ERROR_CHECK(esp_eth_start(eth));
 }
 
@@ -182,6 +230,7 @@ static void ppp_configure(void)
         ip4addr_aton(PPP_FALLBACK_DNS, &a);
     }
     ppp_set_ipcp_dnsaddr(ppp, 0, &a);
+    oled_status_line(L_PPP_DNS, "dns  %s", ip4addr_ntoa(&a));
 
 #if PPP_AUTH_SUPPORT
     ppp_set_auth(ppp, PPPAUTHTYPE_NONE, NULL, NULL);
@@ -195,6 +244,12 @@ void app_main(void)
 
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
+
+    if (oled_status_init(OLED_SDA_GPIO, OLED_SCL_GPIO) == ESP_OK) {
+        oled_status_line(L_TITLE, "PPP router");
+        oled_status_inverse(L_TITLE, true);
+        oled_status_line(L_ETH, "Ethernet down");
+    }
 
     eth_init();
     uart_init();
@@ -210,6 +265,8 @@ void app_main(void)
     for (;;) {
         ppp_configure();
         ESP_LOGI(TAG, "PPP listening on UART%d @ %d", PPP_UART, PPP_BAUD);
+        oled_status_line(L_PPP, "PPP listening");
+        show_ppp_addresses(PPP_LOCAL_ADDR, PPP_PEER_ADDR);
         pppapi_listen(ppp);
 
         xEventGroupWaitBits(ev, EV_PPP_DOWN, pdTRUE, pdFALSE, portMAX_DELAY);
