@@ -1,4 +1,6 @@
 LIBOBJECTS=softfp.o \
+			fpu.o \
+			fpu_ops.o \
 			arith.o
 
 LIBINCLUDES=$(DIR)/include

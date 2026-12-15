@@ -57,3 +57,23 @@ irq_done
 ; Where a stopped program "returns" to, on its own stack
 break_abort::
         jmp     program_break
+
+; F-line (vector 11): an FPU instruction on a board without one (or an
+; instruction for a later processor). In a program, the program's stopped
+; (coproc.c); anywhere else it's an exception like any other.
+fline_entry::
+        movem.l d0-d1/a0-a1,-(sp)
+        move.l  FRAME_PC(sp),-(sp)
+        jsr     fline_stops_program
+        addq.l  #4,sp
+        tst.l   d0
+        beq.s   fline_other
+        move.l  #fline_abort,FRAME_PC(sp)
+        movem.l (sp)+,d0-d1/a0-a1
+        rte
+fline_other
+        movem.l (sp)+,d0-d1/a0-a1
+        jmp     _not_handled
+
+fline_abort::
+        jmp     program_fline

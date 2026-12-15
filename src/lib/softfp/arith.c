@@ -52,6 +52,9 @@ SOFTWARE.
  *
  * Nothing here may use a floating point operator: each would call one of
  * the functions being defined.
+ *
+ * With a floating point coprocessor (an SBC-4), the arithmetic is done by
+ * it instead (fpu_ops.asm), with the same results: see fpu.c.
  */
 
 #include <ctype.h>
@@ -75,6 +78,33 @@ typedef union {
 #define EXP(u)          ((int)(((u) >> 52) & 0x7ff))
 #define MANT(u)         ((u) & MANT_MASK)
 #define IS_NAN(u)       (((u) << 1) > (0x7ffULL << 53))
+
+#ifndef BAREMETAL
+#include <fpu.h>
+
+double __fpu_adddf3(double a, double b);
+double __fpu_subdf3(double a, double b);
+double __fpu_muldf3(double a, double b);
+double __fpu_divdf3(double a, double b);
+float __fpu_addsf3(float a, float b);
+float __fpu_subsf3(float a, float b);
+float __fpu_mulsf3(float a, float b);
+float __fpu_divsf3(float a, float b);
+
+/*
+ * A double result that's zero or denormal is worked out again in software:
+ * the FPU keeps its extended exponent range at double precision, so a
+ * denormal result is rounded twice, and its last bit can be wrong (about
+ * one in 10,000 products and quotients of any two doubles). float results
+ * are rounded from double, in software as here, so they're the same.
+ */
+#define WITH_FPU(f, a, b)   do { if (__FPU_ON()) { const double r_ = f(a, b); \
+                                if (EXP(to_bits(r_)) != 0) { return r_; } } } while (0)
+#define WITH_FPU_F(f, a, b) do { if (__FPU_ON()) { return f(a, b); } } while (0)
+#else
+#define WITH_FPU(f, a, b)   do { } while (0)
+#define WITH_FPU_F(f, a, b) do { } while (0)
+#endif
 
 double __adddf3(double a, double b);
 double __subdf3(double a, double b);
@@ -332,6 +362,8 @@ static uint64_t sub_mags(uint64_t a, uint64_t b, int sign) {
 }
 
 double __adddf3(double a, double b) {
+    WITH_FPU(__fpu_adddf3, a, b);
+
     uint64_t ua = to_bits(a), ub = to_bits(b);
 
     if (SIGN(ua) == SIGN(ub)) {
@@ -342,6 +374,8 @@ double __adddf3(double a, double b) {
 }
 
 double __subdf3(double a, double b) {
+    WITH_FPU(__fpu_subdf3, a, b);
+
     uint64_t ua = to_bits(a), ub = to_bits(b);
 
     if (SIGN(ua) == SIGN(ub)) {
@@ -367,6 +401,8 @@ static uint64_t mul_high_jam(uint64_t a, uint64_t b) {
 }
 
 double __muldf3(double a, double b) {
+    WITH_FPU(__fpu_muldf3, a, b);
+
     uint64_t ua = to_bits(a), ub = to_bits(b);
     int sign = SIGN(ua) ^ SIGN(ub);
     int exp_a = EXP(ua), exp_b = EXP(ub);
@@ -415,6 +451,8 @@ double __muldf3(double a, double b) {
 }
 
 double __divdf3(double a, double b) {
+    WITH_FPU(__fpu_divdf3, a, b);
+
     uint64_t ua = to_bits(a), ub = to_bits(b);
     int sign = SIGN(ua) ^ SIGN(ub);
     int exp_a = EXP(ua), exp_b = EXP(ub);
@@ -517,18 +555,22 @@ int __gedf2(double a, double b)  { return compare(to_bits(a), to_bits(b), -1); }
 // float: as double, then rounded (see the top of the file)
 
 float __addsf3(float a, float b) {
+    WITH_FPU_F(__fpu_addsf3, a, b);
     return __truncdfsf2(__adddf3(__extendsfdf2(a), __extendsfdf2(b)));
 }
 
 float __subsf3(float a, float b) {
+    WITH_FPU_F(__fpu_subsf3, a, b);
     return __truncdfsf2(__subdf3(__extendsfdf2(a), __extendsfdf2(b)));
 }
 
 float __mulsf3(float a, float b) {
+    WITH_FPU_F(__fpu_mulsf3, a, b);
     return __truncdfsf2(__muldf3(__extendsfdf2(a), __extendsfdf2(b)));
 }
 
 float __divsf3(float a, float b) {
+    WITH_FPU_F(__fpu_divsf3, a, b);
     return __truncdfsf2(__divdf3(__extendsfdf2(a), __extendsfdf2(b)));
 }
 

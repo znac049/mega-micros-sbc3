@@ -34,12 +34,13 @@ SOFTWARE.
 #include "memory.h"
 #include "acrtc.h"
 #include "mini_curses.h"
+#include "coproc.h"
 
 #define PAD_COL 35
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 144;
+static int MAGIC_BUILD_NUMBER = 148;
 
 
 uint32_t ram_low_size;
@@ -142,8 +143,14 @@ static void pr_banner(void) {
     /* Hardware info */
     printk("\nHardware:\n\n");
 
-    // CPU
+    // CPU, and FPU if there's one
     printk("68030 running at %dMHz\n", measure_cpu_clock());
+    if (fpu_type) {
+        printk("%d floating point coprocessor\n", fpu_type);
+    }
+    else {
+        printk("No floating point coprocessor\n");
+    }
     
     // RAM
     if (ram_high_size != 0) {
@@ -381,6 +388,9 @@ void setup(void) {
     /* Handlers for system calls via Trap #0/#14 */
     set_isr_handler(32, (unsigned int)trap0_handler);
     set_isr_handler(46, (unsigned int)trap14_handler);
+
+    /* Is there a floating point coprocessor? (An SBC-4 has one) */
+    fpu_init();
 
     /* 
      * Tell the world about the hardware and firmware

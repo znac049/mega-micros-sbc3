@@ -34,17 +34,13 @@ SOFTWARE.
  * the shields, torpedoes and scoring work, are taken from the original's
  * source, the rest is written to behave like it.
  *
- * The screen is drawn as vectors: every line is an ALINE command to the
- * ACRTC. There are three pages of video memory: one is shown, one has just
- * been, and the next picture is drawn on the third, so a page is never
- * drawn on until it's been off the screen for a whole frame, and the pages
- * can be swapped at any time. (The raster count can't be used to time the
- * swaps: it reads wrongly when it's read often.) Each page keeps a list of
- * the lines drawn on it, and they're drawn again in black to rub them out
- * before its next picture, which is far quicker than clearing the page.
+ * The screen is drawn as vectors, with the acrtc3 library (acrtc3.h): on
+ * three pages, so nothing's ever seen half drawn, with each picture's
+ * lines rubbed out before the page's next, which is far quicker than
+ * clearing it.
  *
- * -t draws a test picture instead (lines in every direction and colour,
- * the font, and the frame rate), to check the drawing.
+ * -t draws a test picture instead, of everything the library draws, and
+ * the frame rate.
  */
 
 #include <stdio.h>
@@ -52,129 +48,17 @@ SOFTWARE.
 #include <string.h>
 #include <stdint.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <unistd.h>
 #include <extras.h>
 #include <keys.h>
+#include <acrtc3.h>
 
 /* ---------------------------------------------------------------------- */
-/* The ACRTC (HD63484) and RAMDAC on the ACRTC-3                          */
+/* The screen                                                             */
 /* ---------------------------------------------------------------------- */
 
-#define W               640
-#define H               480
-#define LINE_WORDS      (W / 4)         /* 4 bits a pixel */
-
-#define ACRTC_AR        ((volatile uint16_t *)0xAA0000)  /* write: address register */
-#define ACRTC_SR        ((volatile uint16_t *)0xAA0000)  /* read: status */
-#define ACRTC_DR        ((volatile uint16_t *)0xAA0002)  /* data */
-#define RAMDAC_BASE     0xA90000
-
-#define SR_CED          0x20            /* command end */
-#define SR_WFR          0x02            /* write FIFO ready (not full) */
-#define SR_WFE          0x01            /* write FIFO empty */
-
-#define AR_FIFO         0x00
-#define AR_SARH1        0xcc            /* base screen start address */
-#define AR_SARL1        0xce
-
-#define CMD_ORG         0x0400
-#define CMD_WPR         0x0800
-#define CMD_CLR         0x5800
-#define CMD_AMOVE       0x8000
-/*
- * ALINE: no area checks, COL 00 (the pattern's 0s in CL0 and 1s in CL1,
- * both set to the colour, so the pattern doesn't matter), replace
- */
-#define CMD_ALINE       0x8800
-
-#define PR_CL0          0x00
-#define PR_CL1          0x01
-#define PR_RWPH         0x0c
-#define PR_RWPL         0x0d
-
-#define FIFO_WORDS      8               /* words free when the FIFO's empty */
-#define POLL_LIMIT      200000L
-
-/* Three pages of video memory (512KB): a picture is 76800 words */
-#define PAGES           3
-static const uint32_t page_addr[PAGES] = { 0x00000, 0x13000, 0x26000 };
-
-/* A page that's been taken off the screen is left this long: a frame and a bit */
-#define HIDDEN_MS       18
-
-#define DAC_WRITE_ADDR  0
-#define DAC_PALETTE     1
-#define DAC_PIXEL_MASK  2
-
-/* The card's registers (a test build on another machine can stand in for them) */
-#ifndef HW_SR
-#define HW_SR()         (*ACRTC_SR)
-#define HW_AR(r)        (*ACRTC_AR = (r))
-#define HW_DR(w)        (*ACRTC_DR = (w))
-#define HW_DAC(r, v)    (*(volatile uint16_t *)(RAMDAC_BASE + 2 * (r)) = (v))
-#endif
-
-static int con_fd = -1;
-static int gfx_ok = 1;
-static int fifo_room;
-
-static void con_write(const char *s)
-{
-    if (con_fd >= 0) {
-        (void)write(con_fd, (void *)s, strlen(s));
-    }
-}
-
-static int wait_status(uint16_t mask)
-{
-    for (long n = 0; n < POLL_LIMIT; n++) {
-        if ((HW_SR() & mask) == mask) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/*
- * A word into the FIFO. The status is only read when the words we know
- * there's room for have gone: an empty FIFO has room for FIFO_WORDS.
- */
-static void put(uint16_t w)
-{
-    if (!gfx_ok) {
-        return;
-    }
-    if (fifo_room == 0) {
-        long n = 0;
-
-        for (;;) {
-            const uint16_t s = HW_SR();
-
-            if (s & SR_WFE) {
-                fifo_room = FIFO_WORDS;
-                break;
-            }
-            if (s & SR_WFR) {
-                fifo_room = 1;
-                break;
-            }
-            if (++n > POLL_LIMIT) {
-                gfx_ok = 0;
-                return;
-            }
-        }
-    }
-    HW_DR(w);
-    fifo_room--;
-}
-
-static void dac_write(int reg, uint8_t val)
-{
-    HW_DAC(reg, val);
-    for (volatile int i = 0; i < 4; i++) {
-    }
-}
+#define W               ACRTC3_WIDTH
+#define H               ACRTC3_HEIGHT
 
 /* The colours */
 enum {
@@ -189,221 +73,16 @@ static const uint8_t palette[16][3] = {
     { 55,  55,  65}, { 60, 140, 255}, {255, 255, 255}, {255, 255, 255},
 };
 
-static void write_palette(void)
-{
-    dac_write(DAC_PIXEL_MASK, 0x0f);
-    dac_write(DAC_WRITE_ADDR, 0);
-    for (int i = 0; i < 16; i++) {
-        for (int c = 0; c < 3; c++) {
-            dac_write(DAC_PALETTE, palette[i][c] >> 2);
-        }
-    }
-}
-
-static uint16_t ptr_hi(uint32_t addr)
-{
-    return (uint16_t)((1 << 14) | ((addr >> 12) & 0xff));   /* DN 1: the base screen */
-}
-
-static uint16_t ptr_lo(uint32_t addr)
-{
-    return (uint16_t)((addr & 0xfff) << 4);
-}
-
-static void clear_page(int page)
-{
-    const uint32_t addr = page_addr[page];
-
-    put(CMD_WPR | PR_RWPH);
-    put(ptr_hi(addr));
-    put(CMD_WPR | PR_RWPL);
-    put(ptr_lo(addr));
-    put(CMD_CLR);
-    put(0);
-    put(LINE_WORDS - 1);
-    put((uint16_t)-(H - 1));
-}
-
-static void show_page(int page)
-{
-    const uint32_t addr = page_addr[page];
-
-    HW_AR(AR_SARL1);
-    HW_DR((uint16_t)(addr & 0xffff));
-    HW_AR(AR_SARH1);
-    HW_DR((uint16_t)((addr >> 16) & 0x0f));
-    HW_AR(AR_FIFO);
-}
-
-/* ---------------------------------------------------------------------- */
-/* Lines, kept so they can be rubbed out                                  */
-/* ---------------------------------------------------------------------- */
-
-#define MAX_SEGS        3000
-
-typedef struct {
-    int16_t x0, y0, x1, y1;
-} seg_t;
-
-static seg_t segs[PAGES][MAX_SEGS];
-static int nsegs[PAGES];
-static int back = 1;                    /* the page being drawn */
-static int shown;                       /* the page on the screen */
-static uint32_t hidden_at[PAGES];       /* when it was taken off the screen */
-static int colour = -1;
-static int pen_x, pen_y;
-
-static void set_colour(int c)
-{
-    const uint16_t solid = (uint16_t)((c & 0x0f) * 0x1111);
-
-    if (c != colour) {
-        put(CMD_WPR | PR_CL0);
-        put(solid);
-        put(CMD_WPR | PR_CL1);
-        put(solid);
-        colour = c;
-    }
-}
-
-/* A line to the card: the move is left out if the pen's already there */
-static void emit(int x0, int y0, int x1, int y1)
-{
-    if ((x0 != pen_x) || (y0 != pen_y)) {
-        put(CMD_AMOVE);
-        put((uint16_t)x0);
-        put((uint16_t)-y0);
-    }
-    put(CMD_ALINE);
-    put((uint16_t)x1);
-    put((uint16_t)-y1);
-    pen_x = x1;
-    pen_y = y1;
-}
-
-enum { OUT_L = 1, OUT_R = 2, OUT_T = 4, OUT_B = 8 };
-
-static int outcode(int x, int y)
-{
-    int c = 0;
-
-    if (x < 0) {
-        c |= OUT_L;
-    }
-    else if (x >= W) {
-        c |= OUT_R;
-    }
-    if (y < 0) {
-        c |= OUT_T;
-    }
-    else if (y >= H) {
-        c |= OUT_B;
-    }
-    return c;
-}
-
-/* Cohen-Sutherland: 0 if none of it's on the screen */
-static int clip(int *x0, int *y0, int *x1, int *y1)
-{
-    int c0 = outcode(*x0, *y0), c1 = outcode(*x1, *y1);
-
-    for (;;) {
-        int c, x, y;
-
-        if (!(c0 | c1)) {
-            return 1;
-        }
-        if (c0 & c1) {
-            return 0;
-        }
-        c = c0 ? c0 : c1;
-        if (c & OUT_T) {
-            x = *x0 + (*x1 - *x0) * (0 - *y0) / (*y1 - *y0);
-            y = 0;
-        }
-        else if (c & OUT_B) {
-            x = *x0 + (*x1 - *x0) * (H - 1 - *y0) / (*y1 - *y0);
-            y = H - 1;
-        }
-        else if (c & OUT_R) {
-            y = *y0 + (*y1 - *y0) * (W - 1 - *x0) / (*x1 - *x0);
-            x = W - 1;
-        }
-        else {
-            y = *y0 + (*y1 - *y0) * (0 - *x0) / (*x1 - *x0);
-            x = 0;
-        }
-        if (c == c0) {
-            *x0 = x;
-            *y0 = y;
-            c0 = outcode(x, y);
-        }
-        else {
-            *x1 = x;
-            *y1 = y;
-            c1 = outcode(x, y);
-        }
-    }
-}
-
+/* A line in a colour, and a dot (two pixels side by side) */
 static void line(int x0, int y0, int x1, int y1, int c)
 {
-    seg_t *s;
-
-    if (!clip(&x0, &y0, &x1, &y1) || (nsegs[back] >= MAX_SEGS)) {
-        return;
-    }
-    s = &segs[back][nsegs[back]++];
-    s->x0 = (int16_t)x0;
-    s->y0 = (int16_t)y0;
-    s->x1 = (int16_t)x1;
-    s->y1 = (int16_t)y1;
-    set_colour(c);
-    emit(x0, y0, x1, y1);
+    acrtc3_colour(c);
+    acrtc3_line(x0, y0, x1, y1);
 }
 
-/* A dot: two pixels side by side */
 static void dot(int x, int y, int c)
 {
     line(x, y, x + 1, y, c);
-}
-
-/* Start a picture on the hidden page: rub out what was there */
-static void begin_frame(void)
-{
-    const uint32_t addr = page_addr[back];
-
-    /* Not until the ACRTC can't still be showing it */
-    while (ticks() - hidden_at[back] < HIDDEN_MS) {
-    }
-
-    put(CMD_ORG);
-    put(ptr_hi(addr));
-    put(ptr_lo(addr));
-    colour = -1;
-    pen_x = pen_y = -30000;
-    if (nsegs[back]) {
-        set_colour(C_BLACK);
-        for (int i = 0; i < nsegs[back]; i++) {
-            const seg_t *s = &segs[back][i];
-
-            emit(s->x0, s->y0, s->x1, s->y1);
-        }
-    }
-    nsegs[back] = 0;
-}
-
-/* Finished: show it (from the next frame), and start on the next page */
-static void end_frame(void)
-{
-    if (gfx_ok && !wait_status(SR_WFE | SR_CED)) {
-        gfx_ok = 0;
-    }
-    show_page(back);
-    hidden_at[shown] = ticks();
-    shown = back;
-    back = (back + 1) % PAGES;
-    fifo_room = 0;
 }
 
 /* ---------------------------------------------------------------------- */
@@ -594,93 +273,15 @@ static void draw_shape(const int8_t *shape, int x, int y, int a, int scale, int 
     }
 }
 
-/*
- * The font: a 4 x 6 grid, strokes of points ("xy" pairs) split by spaces,
- * as the vector games drew them
- */
-static const char *const glyphs[128] = {
-    ['A'] = "0602204246 0343",
-    ['B'] = "06003041423303 3344453606",
-    ['C'] = "40000646",
-    ['D'] = "00204244260600",
-    ['E'] = "40000646 0333",
-    ['F'] = "400006 0333",
-    ['G'] = "42400006464424",
-    ['H'] = "0006 4046 0343",
-    ['I'] = "0040 2026 0646",
-    ['J'] = "04264640",
-    ['K'] = "0006 400346",
-    ['L'] = "000646",
-    ['M'] = "0600224046",
-    ['N'] = "06004640",
-    ['O'] = "0040460600",
-    ['P'] = "0600404303",
-    ['Q'] = "004044260600 2446",
-    ['R'] = "0600404303 1346",
-    ['S'] = "400003434606",
-    ['T'] = "0040 2026",
-    ['U'] = "00064640",
-    ['V'] = "002640",
-    ['W'] = "0006244640",
-    ['X'] = "0046 4006",
-    ['Y'] = "002240 2226",
-    ['Z'] = "00400646",
-    ['0'] = "0040460600 4006",
-    ['1'] = "1120 2026 1636",
-    ['2'] = "004043030646",
-    ['3'] = "00404606 1343",
-    ['4'] = "000343 4046",
-    ['5'] = "400003434606",
-    ['6'] = "0006464303",
-    ['7'] = "004046",
-    ['8'] = "0040460600 0343",
-    ['9'] = "4303004046",
-    ['-'] = "0343",
-    ['.'] = "2526",
-    [':'] = "2122 2425",
-    ['!'] = "2024 2526",
-};
-
-static int text_width(const char *s, int scale)
-{
-    const int n = (int)strlen(s);
-
-    return n ? (n * 6 - 2) * scale : 0;
-}
-
 static void text(const char *s, int x, int y, int scale, int c)
 {
-    for (; *s; s++, x += 6 * scale) {
-        const char *g = (*s >= 0) ? glyphs[(int)*s] : NULL;
-        int have = 0, lx = 0, ly = 0;
-
-        if (g == NULL) {
-            continue;
-        }
-        for (; *g; ) {
-            if (*g == ' ') {
-                have = 0;
-                g++;
-                continue;
-            }
-            {
-                const int gx = x + (g[0] - '0') * scale, gy = y + (g[1] - '0') * scale;
-
-                if (have) {
-                    line(lx, ly, gx, gy, c);
-                }
-                lx = gx;
-                ly = gy;
-                have = 1;
-                g += 2;
-            }
-        }
-    }
+    acrtc3_colour(c);
+    acrtc3_text(s, x, y, scale);
 }
 
 static void text_centred(const char *s, int y, int scale, int c)
 {
-    text(s, (W - text_width(s, scale)) / 2, y, scale, c);
+    text(s, (W - acrtc3_text_width(s, scale)) / 2, y, scale, c);
 }
 
 /* ---------------------------------------------------------------------- */
@@ -1778,38 +1379,69 @@ static void draw_attract(void)
 static void test_picture(void)
 {
     uint32_t last = ticks(), frames = 0, fps = 0;
-    int a = 0;
-    char buf[96];
+    int a = 0, bx = 20, bdx = 3;
+    uint8_t ramp[600];
+    char buf[64];
+
+    for (int i = 0; i < (int)sizeof(ramp); i++) {
+        ramp[i] = (uint8_t)((i / 8) % 16);
+    }
 
     for (;;) {
         read_keys();
-        if (take(K_QUIT) || take(K_FIRE) || !gfx_ok) {
+        if (take(K_QUIT) || take(K_FIRE) || !acrtc3_ok()) {
             return;
         }
 
-        begin_frame();
-        line(0, 0, W - 1, 0, C_WHITE);
-        line(W - 1, 0, W - 1, H - 1, C_WHITE);
-        line(W - 1, H - 1, 0, H - 1, C_WHITE);
-        line(0, H - 1, 0, 0, C_WHITE);
-        for (int c = 0; c < 16; c++) {
-            for (int k = 0; k < 4; k++) {
-                line(40 + c * 12 + k, 380, 40 + c * 12 + k, 440, c);
-            }
+        acrtc3_frame_begin();
+
+        /* The font */
+        text("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 20, 12, 2, C_WHITE);
+        text("0123456789 +-*/=<>()[].,:;!?'\"_#%$&@^|", 20, 34, 2, C_TITLE);
+
+        /* Circles, and lines every way from a middle, turning */
+        for (int r = 20; r <= 100; r += 20) {
+            acrtc3_colour(r / 20 + 1);
+            acrtc3_circle(130, 170, r);
         }
-        /* Lines every way from the middle, turning */
         for (int i = 0; i < 32; i++) {
             const int b = a + i * 8;
 
-            line(W / 2, 200, W / 2 + (int)((SIN(b) * 150) >> 14), 200 - (int)((COS(b) * 150) >> 14),
+            line(480, 170, 480 + (int)((SIN(b) * 100) >> 14), 170 - (int)((COS(b) * 100) >> 14),
                  1 + (i % 13));
         }
-        text("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 20, 20, 2, C_WHITE);
-        text("0123456789 -.:!", 20, 44, 2, C_TITLE);
+        acrtc3_colour(C_WHITE);
+        acrtc3_rect(0, 0, W, H);
+
+        /* A filled square of each colour, outlined */
+        for (int c = 0; c < 16; c++) {
+            acrtc3_colour(c);
+            acrtc3_fill(21 + c * 38, 291, 29, 29);
+            acrtc3_colour(C_DIM);
+            acrtc3_rect(20 + c * 38, 290, 31, 31);
+        }
+
+        /* Rows of pixels, starting and ending part way through a word */
+        for (int k = 0; k < 8; k++) {
+            acrtc3_pixels(21 + k, 335 + k, 597 - k, ramp);
+        }
+
+        /* A filled box going to and fro, and a row of dots */
+        acrtc3_colour(C_SHIELD);
+        acrtc3_fill(bx, 360, 41, 23);
+        bx += bdx;
+        if ((bx < 20) || (bx > W - 61)) {
+            bdx = -bdx;
+        }
+        acrtc3_colour(C_WHITE);
+        for (int x = 20; x < 300; x += 4) {
+            acrtc3_dot(x, 400 + ((x / 4) & 1) * 4);
+        }
+
         snprintf(buf, sizeof(buf), "%lu FRAMES A SECOND", (unsigned long)fps);
-        text(buf, 260, 400, 2, C_WHITE);
-        text("ESC OR SPACE STOPS", 260, 430, 1, C_DIM);
-        end_frame();
+        text(buf, 330, 420, 2, C_WHITE);
+        text("ESC OR SPACE STOPS", 330, 446, 1, C_DIM);
+        acrtc3_frame_end();
 
         a++;
         frames++;
@@ -1834,7 +1466,7 @@ static void run(void)
         int steps = 0;
 
         read_keys();
-        if (!gfx_ok) {
+        if (!acrtc3_ok()) {
             return;
         }
 
@@ -1883,7 +1515,7 @@ static void run(void)
             acc = 0;
         }
 
-        begin_frame();
+        acrtc3_frame_begin();
         draw_world();
         if (playing) {
             draw_hud();
@@ -1897,7 +1529,7 @@ static void run(void)
         else {
             draw_attract();
         }
-        end_frame();
+        acrtc3_frame_end();
     }
 }
 
@@ -1914,15 +1546,9 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    con_fd = open("//con", O_WRONLY, 0);
-    if (con_fd < 0) {
-        fprintf(stderr, "roids: there's no ACRTC-3 screen (//con)\n");
-        return 1;
-    }
     if (keys_start() != 0) {
         fprintf(stderr, "roids: %s\n", (errno == ENOSYS) ? "this ROM doesn't have key events (BIOS_KEYS)"
                                                           : "it needs the PS/2 keyboard");
-        close(con_fd);
         return 1;
     }
     rng ^= ticks() * 2654435761UL;
@@ -1930,20 +1556,12 @@ int main(int argc, char *argv[])
         rng = 1;
     }
 
-    /* The console's alternate screen, no cursor; then the card is ours */
-    con_write("\033[?1049h\033[?25l");
-    if (!wait_status(SR_CED | SR_WFE)) {
-        problem = "the video card isn't responding";
+    if (acrtc3_open() != 0) {
+        problem = acrtc3_error();
         goto done;
     }
-    HW_AR(AR_FIFO);
-    write_palette();
-    for (int i = 0; i < PAGES; i++) {
-        clear_page(i);
-    }
-    show_page(0);
-    shown = 0;
-    back = 1;
+    acrtc3_palette(palette);
+    acrtc3_pages(3, ACRTC3_RUB_OUT);
 
     if (test) {
         test_picture();
@@ -1951,17 +1569,13 @@ int main(int argc, char *argv[])
     else {
         run();
     }
-    if (!gfx_ok) {
-        problem = "the video card stopped taking commands";
+    if (!acrtc3_ok()) {
+        problem = acrtc3_error();
     }
+    acrtc3_close();
 
 done:
     keys_stop();
-    if (gfx_ok) {
-        (void)wait_status(SR_CED | SR_WFE);
-    }
-    con_write("\033[?1049l\033[?25h");
-    close(con_fd);
 
     if (problem != NULL) {
         fprintf(stderr, "roids: %s\n", problem);

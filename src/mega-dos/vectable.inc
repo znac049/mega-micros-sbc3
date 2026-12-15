@@ -36,7 +36,7 @@ vectors::
         dc.l    _not_handled        	;   8 - Privilege Violation
         dc.l    _not_handled        	;   9 - Trace
         dc.l    _not_handled        	;  10 - LINE 1010 Emulator
-        dc.l    _not_handled        	;  11 - LINE 1111 Emulator
+        dc.l    fline_entry        	;  11 - LINE 1111 Emulator (no FPU: coproc.c)
         dc.l    _not_handled        	;  12 - Reserved
         dc.l    _not_handled        	;  13 - Coprocessor Violation
         dc.l    _not_handled        	;  14 - Format error

@@ -40,6 +40,7 @@ SOFTWARE.
 #include "expr.h"
 #include "env.h"
 #include "ikbd.h"
+#include "coproc.h"
 
 // Where 'go' starts a program: _PROGRAM_BASE (memory.ld), until one is loaded
 extern char _PROGRAM_BASE[];
@@ -93,6 +94,7 @@ static int do_the_business(uint32_t entry, int argc, char *argv[]) {
     uint32_t *volatile stack;
     volatile int return_code;
     int go_res;
+    uint32_t fpu_context[(FPU_CONTEXT_BYTES + 3) / 4];
 
     stack_size = (stack_size + 3) & ~3U;
     if (stack_size < MIN_STACK_SIZE) {
@@ -108,6 +110,15 @@ static int do_the_business(uint32_t entry, int argc, char *argv[]) {
 
     for (int i=0; i<STACK_GUARD_LONGS; i++) {
         stack[i] = STACK_GUARD_FILL;
+    }
+
+    /*
+     * The program gets the FPU as at reset; whatever had it (a program
+     * that ran this one) gets it back as it was, after
+     */
+    if (fpu_type) {
+        fpu_save(fpu_context);
+        fpu_reset();
     }
 
     go_res = setjmp(go_env);
@@ -137,6 +148,10 @@ static int do_the_business(uint32_t entry, int argc, char *argv[]) {
     // exit() (or a break) leaves by longjmp, maybe from inside a BIOS call
     program_running = NO;
     program_traps = 0;
+
+    if (fpu_type) {
+        fpu_restore(fpu_context);
+    }
 
     // If it took the screen (ESC [ ? 1049 h) and didn't give it back, give it back
     if (acrtc3_present) {

@@ -53,13 +53,12 @@ SOFTWARE.
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
-#include <fcntl.h>
 #include <unistd.h>
 #include <extras.h>
+#include <acrtc3.h>
 
 #define WIDTH           640
 #define HEIGHT          480
-#define WORDS_PER_LINE  (WIDTH / 4)
 
 #define FRAC            24
 #define ONE             ((int32_t)1 << FRAC)
@@ -67,64 +66,6 @@ SOFTWARE.
 
 #define DEFAULT_ITER    64
 #define MAX_ITER        4000
-
-/* The ACRTC (HD63484) and RAMDAC on the ACRTC-3 */
-#define ACRTC_AR        ((volatile uint16_t *)0xAA0000)  /* write: address register */
-#define ACRTC_SR        ((volatile uint16_t *)0xAA0000)  /* read: status */
-#define ACRTC_DR        ((volatile uint16_t *)0xAA0002)  /* data */
-#define RAMDAC_BASE     0xA90000
-
-#define SR_CED          0x20    /* command end */
-#define SR_WFR          0x02    /* write FIFO ready (not full) */
-#define SR_WFE          0x01    /* write FIFO empty */
-
-#define AR_FIFO         0x00
-#define CMD_WPR         0x0800
-#define CMD_DWT         0x2800
-#define PR_RWPH         0x0c
-#define PR_RWPL         0x0d
-#define BASE_SCREEN     1
-
-#define DAC_WRITE_ADDR  0
-#define DAC_PALETTE     1
-#define DAC_PIXEL_MASK  2
-
-#define POLL_LIMIT      200000L
-
-static int con_fd = -1;
-
-static void con_write(const char *s)
-{
-    if (con_fd >= 0) {
-        (void)write(con_fd, (void *)s, strlen(s));
-    }
-}
-
-static int wait_status(uint16_t mask)
-{
-    for (long n = 0; n < POLL_LIMIT; n++) {
-        if ((*ACRTC_SR & mask) == mask) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-static int cwrite(uint16_t value)
-{
-    if (!wait_status(SR_WFR)) {
-        return 0;
-    }
-    *ACRTC_DR = value;
-    return 1;
-}
-
-static void dac_write(int reg, uint8_t val)
-{
-    *(volatile uint16_t *)(RAMDAC_BASE + 2 * reg) = val;
-    for (volatile int i = 0; i < 4; i++) {
-    }
-}
 
 /*
  * 0: black (in the set). 1-15: round a colour wheel, dark blue through
@@ -138,45 +79,6 @@ static const uint8_t palette[16][3] = {
     {255, 210,  40}, {255, 150,   0}, {240,  80,   0}, {200,  30,   0},
     {150,   0,  40}, {100,   0,  90}, { 50,   0, 110},
 };
-
-static void write_palette(void)
-{
-    dac_write(DAC_PIXEL_MASK, 0x0f);
-    dac_write(DAC_WRITE_ADDR, 0);
-    for (int i = 0; i < 16; i++) {
-        for (int c = 0; c < 3; c++) {
-            dac_write(DAC_PALETTE, palette[i][c] >> 2);
-        }
-    }
-}
-
-/* Start writing a line of pixels at the start of screen line y */
-static int start_line(int y)
-{
-    const uint32_t addr = (uint32_t)y * WORDS_PER_LINE;
-    const uint16_t hi = (uint16_t)((BASE_SCREEN << 14) | ((addr >> 12) & 0xff));
-    const uint16_t lo = (uint16_t)((addr & 0xfff) << 4);
-
-    return cwrite(CMD_WPR | PR_RWPH) && cwrite(hi) &&
-           cwrite(CMD_WPR | PR_RWPL) && cwrite(lo) &&
-           cwrite(CMD_DWT) && cwrite(WORDS_PER_LINE - 1) && cwrite(0);
-}
-
-/* A line of colours (0-15), four pixels a word, the leftmost in the low bits */
-static int put_line(int y, const uint8_t *colour)
-{
-    if (!start_line(y)) {
-        return 0;
-    }
-    for (int x = 0; x < WIDTH; x += 4) {
-        const uint16_t word = (uint16_t)(colour[x + 3] << 12 | colour[x + 2] << 8 |
-                                         colour[x + 1] << 4 | colour[x]);
-        if (!cwrite(word)) {
-            return 0;
-        }
-    }
-    return 1;
-}
 
 static inline int32_t fmul(int32_t a, int32_t b)
 {
@@ -279,20 +181,11 @@ int main(int argc, char *argv[])
     mirrored = (FIX(cy) == 0);
     rows = mirrored ? HEIGHT / 2 : HEIGHT;
 
-    con_fd = open("//con", O_WRONLY, 0);
-    if (con_fd < 0) {
-        fprintf(stderr, "mandel: there's no ACRTC-3 screen (//con)\n");
+    if (acrtc3_open() != 0) {
+        fprintf(stderr, "mandel: %s\n", acrtc3_error());
         return 1;
     }
-
-    /* The console's alternate screen (clear), no cursor; then the card is ours */
-    con_write("\033[?1049h\033[?25l");
-    if (!wait_status(SR_CED | SR_WFE)) {
-        problem = "the video card isn't responding";
-        goto done;
-    }
-    *ACRTC_AR = AR_FIFO;
-    write_palette();
+    acrtc3_palette(palette);
 
     started = ticks();
     for (int y = 0; y < rows; y++) {
@@ -310,8 +203,12 @@ int main(int argc, char *argv[])
             line[x] = (n >= max_iter) ? 0 : (uint8_t)(1 + n % 15);
         }
 
-        if (!put_line(y, line) || (mirrored && !put_line(HEIGHT - 1 - y, line))) {
-            problem = "the video card stopped taking the picture";
+        acrtc3_pixels(0, y, WIDTH, line);
+        if (mirrored) {
+            acrtc3_pixels(0, HEIGHT - 1 - y, WIDTH, line);
+        }
+        if (!acrtc3_ok()) {
+            problem = acrtc3_error();
             goto done;
         }
 
@@ -322,8 +219,9 @@ int main(int argc, char *argv[])
         }
     }
     took = ticks() - started;
-    if (!wait_status(SR_CED)) {
-        problem = "the video card didn't finish the picture";
+    acrtc3_wait();
+    if (!acrtc3_ok()) {
+        problem = acrtc3_error();
         goto done;
     }
 
@@ -333,8 +231,7 @@ int main(int argc, char *argv[])
     }
 
 done:
-    con_write("\033[?1049l\033[?25h");
-    close(con_fd);
+    acrtc3_close();
 
     if (problem != NULL) {
         fprintf(stderr, "mandel: %s\n", problem);

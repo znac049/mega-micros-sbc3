@@ -119,6 +119,7 @@ trap0_call_table::
         dc.l    bios_system
         dc.l    bios_environ
         dc.l    bios_keys
+        dc.l    bios_fpu
 t0ct_end     
 
         end

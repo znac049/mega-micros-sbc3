@@ -46,8 +46,9 @@ The keypad's 4, 6, 8 and 2 (or 5) and 0, and A, D, W and S, work too.
 There's a ship to start with and two to come, another every 10,000
 points (up to 10), and the best five scores are kept until **roids** ends.
 
-**-t** draws a test picture instead: lines in every direction and colour,
-the font, and how many frames a second it's managing. Escape or Space
+**-t** draws a test picture instead, of everything the acrtc3 library
+draws (lines, circles, rectangles, filled ones, dots, rows of pixels and
+the font), and how many frames a second it's managing. Escape or Space
 stops it.
 
 ## Notes
@@ -55,11 +56,10 @@ stops it.
 It needs the ACRTC-3 and the PS/2 keyboard (it uses the key presses and
 releases, BIOS_KEYS). Pause/Break stops it at any time.
 
-The game runs at 60 steps a second, however fast it's drawn. There are
-three pages of video memory: one is shown, one has just been, and the next
-picture is drawn on the third, so a page is never drawn on while it might
-still be on the screen. The lines on a page are rubbed out by drawing them
-again in black, rather than clearing the page.
+The game runs at 60 steps a second, however fast it's drawn. It's drawn
+with the acrtc3 library, on three pages of video memory, so nothing's ever
+seen half drawn, and each picture's lines are rubbed out (drawn again in
+black) before the page's next, rather than the page being cleared.
 
 The ship, rocks and wedges are the original's shapes, and its shields,
 torpedoes and points work as the original's source has them; the rest is
@@ -67,4 +67,4 @@ written to behave like it.
 
 ## See also
 
-**keys**, **mandel**
+**keys**, **mandel**, **acrtc3**(3)
