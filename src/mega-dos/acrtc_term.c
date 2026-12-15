@@ -424,11 +424,20 @@ static void scroll_up(void) {
     blank_cells(TERM_ROWS - 1, 0, TERM_COLS);
 
     if (base + ROW_WORDS + SCREEN_WORDS > VRAM_WORDS) {
-        // The end of video memory: back to the start, and redraw
+        /*
+         * The end of video memory: back to the start. Redraw there first,
+         * while the screen's still showing the end (they're far apart),
+         * and only then show it, or what was left there long ago is seen
+         * while it's redrawn.
+         */
         base = 0;
         set_origin(base);
-        set_start_address(base);
         redraw_all();
+        if (active && !wait_status(ACRTC_SR_WFE | ACRTC_SR_CED)) {
+            fail();
+            return;
+        }
+        set_start_address(base);
         return;
     }
 

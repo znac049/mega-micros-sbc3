@@ -509,14 +509,24 @@ bool_t acrtc_init(void) {
     return ok;
 }
 
-/* The raster the ACRTC is on */
+/*
+ * The raster the ACRTC is on. Read again straight away, over and over, the
+ * count reads wrongly (mostly 0-31), so each reading waits first: 16
+ * status reads, 20-60us of bus cycles, whether or not the cache is on.
+ */
 static uint16_t raster(void) {
     uint16_t r;
 
+    for (int i = 0; i < 16; i++) {
+        (void)*ac_sr;
+    }
     *ac_ar = AR_RCR;
     r = *ac_dr;
     return r & 0x0fff;
 }
+
+/* Rasters near the bottom and top of the count, for spotting a wrap */
+#define WRAP_NEAR       40
 
 /*
  * Measure the frame rate by timing a second's worth of frames from the
@@ -526,22 +536,45 @@ static uint16_t raster(void) {
 static void measure(void) {
     uint32_t frames = 0, first = 0, last_wrap = 0, start, now;
     uint16_t prev, r, top = 0;
+    int strays = 0;
 
+    /*
+     * Only readings that follow on from the last (a few rasters on), or a
+     * wrap from the bottom to the top that the next two follow on from, are
+     * believed: a stray one is skipped
+     */
     prev = raster();
     start = bios_ticks();
     do {
         r = raster();
-        if (r > top) {
-            top = r;
-        }
-        if (r < prev) {                 // back to the top of the frame
-            now = bios_ticks();
-            if (frames++ == 0) {
-                first = now;
+        if ((r >= prev) && (r - prev < WRAP_NEAR)) {
+            if (r > top) {
+                top = r;
             }
-            last_wrap = now;
+            prev = r;
         }
-        prev = r;
+        else if ((r < WRAP_NEAR) && (prev >= V_TOTAL - WRAP_NEAR)) {
+            // Back to the top of the frame, if the next two follow on from it
+            const uint32_t at = bios_ticks();
+            const uint16_t r2 = raster(), r3 = raster();
+
+            if ((r2 >= r) && (r3 >= r2) && (r3 - r < WRAP_NEAR)) {
+                if (frames++ == 0) {
+                    first = at;
+                }
+                last_wrap = at;
+                prev = r = r3;
+            }
+            else if (++strays >= 3) {
+                prev = r;
+            }
+        }
+        else if (++strays >= 3) {
+            prev = r;                   // lost track: start again from here
+        }
+        if (prev == r) {
+            strays = 0;
+        }
         now = bios_ticks();
     } while (now - start < 1000);
 
