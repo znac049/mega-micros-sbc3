@@ -40,6 +40,8 @@ void cpu_spin(uint32_t n);
  * PI/T's 1ms tick, which has its own 10MHz clock. Interrupts stay on: the
  * tick handler steals well under 1% of the time.
  */
+uint32_t cpu_clock_khz = 0;             // as last measured (for the banner, at startup)
+
 int measure_cpu_clock(void) {
     uint32_t start;
     uint32_t elapsed;
@@ -58,6 +60,16 @@ int measure_cpu_clock(void) {
 
     // The true time is between elapsed and elapsed+1 ms: take the middle
     khz = (2 * SPIN_CLOCKS) / ((2 * elapsed) + 1);
+    cpu_clock_khz = khz;
 
     return (int)((khz + 500) / 1000);
+}
+
+// BIOS_CPU_CLOCK: the CPU clock in kHz, as measured at startup
+int bios_cpu_clock(int unused1, int unused2, int unused3) {
+    (void)unused1;
+    (void)unused2;
+    (void)unused3;
+
+    return (int)cpu_clock_khz;
 }

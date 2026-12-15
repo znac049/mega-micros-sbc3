@@ -793,6 +793,7 @@ Most calls return 0 (`OK`) when they work and -1 (`NOT_OK`) when they fail. Call
 | 32 | BIOS_ENVIRON | vars | the environment |
 | 33 | BIOS_KEYS | op | OK, or an event |
 | 34 | BIOS_FPU | | 0, 68881 or 68882 |
+| 35 | BIOS_CPU_CLOCK | | the CPU clock in kHz |
 
 #### 0: BIOS_PUTCHAR - send a character
 `int putchar(int port, int c)`
@@ -1040,3 +1041,8 @@ Returns which floating point coprocessor the board has: 0 (none: an SBC-3), 6888
 A program doesn't need to do anything to use it. Programs are built the same way for both boards: libmega does its floating point arithmetic (`+`, `-`, `*` and `/` on `float` and `double`) with the FPU when there's one, and in software when there isn't, with the same results; it asks BIOS_FPU the first time. `fpu_available()` gives the answer, and `fpu_use(0)` makes libmega do it in software anyway (`fpu_use(1)` puts it back), to compare.
 
 Each program gets the FPU as it is after a reset, and the program that ran it (with `system()`, say) gets it back as it was. On a board without an FPU, a program that uses an FPU instruction itself (one built with `-m68881`) is stopped there, with exit status 132, rather than the system halting.
+
+#### 35: BIOS_CPU_CLOCK - how fast the CPU is
+`syscall(BIOS_CPU_CLOCK, 0, 0, 0)`
+
+Returns the CPU's clock in kHz (33333 for 33.33MHz), as the monitor measured it at startup for its banner: a loop of a known number of clocks, run from the instruction cache, timed against the PI/T's 1ms tick. **fptest** reports it.

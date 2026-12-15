@@ -178,6 +178,8 @@ void handle_color_command(int argc, char *argv[]);
 
 // cpu.c
 int measure_cpu_clock(void);
+extern uint32_t cpu_clock_khz;
+int bios_cpu_clock(int unused1, int unused2, int unused3);
 
 // detect.c
 bool_t is_pit_present(void);

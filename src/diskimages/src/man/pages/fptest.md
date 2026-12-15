@@ -8,9 +8,10 @@ fptest [-n count]
 
 ## Description
 
-**fptest** says whether the board has a floating point coprocessor (an
-SBC-4's 68882; an SBC-3 hasn't one), and how fast libmega's floating
-point arithmetic is with it and without.
+**fptest** says how fast the CPU is (as the monitor measured it at
+startup, BIOS_CPU_CLOCK), whether the board has a floating point
+coprocessor (an SBC-4's 68882; an SBC-3 hasn't one), and how fast
+libmega's floating point arithmetic is with it and without.
 
 Programs are built the same way for both boards: libmega does its
 floating point arithmetic (adding, subtracting, multiplying and dividing
@@ -27,6 +28,7 @@ Then it times each sum, both ways, in microseconds.
 
 ```
 /cf0a/home# fptest
+A 68030 at 33.33MHz.
 A 68882 floating point coprocessor: libmega's arithmetic uses it.
 
 Checking 20000 random pairs for each, with the FPU and without:

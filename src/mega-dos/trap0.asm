@@ -120,6 +120,7 @@ trap0_call_table::
         dc.l    bios_environ
         dc.l    bios_keys
         dc.l    bios_fpu
+        dc.l    bios_cpu_clock
 t0ct_end     
 
         end

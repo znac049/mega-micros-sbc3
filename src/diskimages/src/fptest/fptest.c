@@ -23,9 +23,10 @@ SOFTWARE.
 */
 
 /*
- * fptest: says whether there's a floating point coprocessor, checks that
- * libmega's arithmetic gives the same answers with it as without (on
- * random numbers of every kind), and times the two.
+ * fptest: says how fast the CPU is (as the monitor measured it) and
+ * whether there's a floating point coprocessor, checks that libmega's arithmetic gives the same answers
+ * with the FPU as without (on random numbers of every kind), and times
+ * the two.
  *
  *   fptest [-n count]
  */
@@ -34,6 +35,8 @@ SOFTWARE.
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <unistd.h>
+#include <bios.h>
 #include <extras.h>
 #include <fpu.h>
 
@@ -41,6 +44,7 @@ SOFTWARE.
 #define TIMED           20000
 
 static uint32_t rng = 2463534242UL;
+
 
 static uint32_t rnd(void)
 {
@@ -278,6 +282,15 @@ int main(int argc, char *argv[])
     else if (argc != 1) {
         fprintf(stderr, "usage: fptest [-n count]\n");
         return 1;
+    }
+
+    {
+        /* As the monitor measured it at startup, for its banner */
+        const int khz = syscall(BIOS_CPU_CLOCK, 0, 0, 0);
+
+        if (khz > 0) {
+            printf("A 68030 at %d.%02dMHz.\n", khz / 1000, (khz % 1000 + 5) / 10 % 100);
+        }
     }
 
     fpu = fpu_available();

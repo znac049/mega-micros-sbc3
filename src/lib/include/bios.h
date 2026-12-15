@@ -58,8 +58,9 @@ SOFTWARE.
 #define BIOS_ENVIRON        32     // the environment a program was given
 #define BIOS_KEYS           33     // key presses and releases (keys.h)
 #define BIOS_FPU            34     // the floating point coprocessor (fpu.h)
+#define BIOS_CPU_CLOCK      35     // the CPU clock in kHz, as measured at startup
 
-#define NUM_BIOS_CALLS	    35
+#define NUM_BIOS_CALLS	    36
 
 
 
