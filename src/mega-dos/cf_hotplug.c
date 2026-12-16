@@ -39,6 +39,15 @@ SOFTWARE.
  * "mount" mounts a card that's still in after an eject (or that couldn't
  * be mounted when it went in).
  *
+ * A card plugged in while the board's running comes up as the IDE slave,
+ * whichever socket it's in (it powers up before its CSEL pin connects, so
+ * it can't see its adapter's master jumper), until the board's next reset.
+ * Which socket it's in can't be told, so it gets the drive that was taken
+ * out last (or the lowest that's free), and is talked to as the slave
+ * (cf.c). With a card in the other socket in use, that one's the slave
+ * already, and the two would clash: put the card back with the board off,
+ * or press reset straight after putting it in.
+ *
  * Polling only happens at the prompt, never while a command or program is
  * running, so nothing ever talks to the card behind a driver's back.
  */
@@ -68,8 +77,10 @@ typedef enum {
 
 static slot_state_t slot_state[NUM_DRIVES] = { SLOT_UNKNOWN, SLOT_UNKNOWN };
 
-// A change has to be seen twice running before it counts (contact bounce)
+// A change at a bus position has to be seen twice running before it counts (contact bounce)
 static bool_t pending[NUM_DRIVES];
+
+static int last_out = -1;       // the drive a card was last taken out of
 
 static uint32_t last_poll;
 
@@ -159,6 +170,34 @@ static void card_out(int drive) {
     }
 
     slot_state[drive] = SLOT_EMPTY;
+    last_out = drive;
+    cf_set_bus_device(drive, drive);    // as after a reset, till it's used again
+}
+
+// The drive using a bus position (0: master, 1: slave), or -1
+static int drive_at(int device) {
+    for (int drive=0; drive<NUM_DRIVES; drive++) {
+        if ((slot_state[drive] != SLOT_EMPTY) && (slot_state[drive] != SLOT_UNKNOWN) &&
+            (cf_bus_device(drive) == device)) {
+            return drive;
+        }
+    }
+
+    return -1;
+}
+
+// A drive for a card that's come in: the one last taken out, or the lowest free
+static int free_drive(void) {
+    if ((last_out >= 0) && (slot_state[last_out] == SLOT_EMPTY)) {
+        return last_out;
+    }
+    for (int drive=0; drive<NUM_DRIVES; drive++) {
+        if (slot_state[drive] == SLOT_EMPTY) {
+            return drive;
+        }
+    }
+
+    return -1;
 }
 
 /*
@@ -174,42 +213,53 @@ void cf_hotplug_poll(void) {
     }
     last_poll = now;
 
-    for (int drive=0; drive<NUM_DRIVES; drive++) {
-        cf_card_state_t state = cf_card_state(drive);
-        bool_t was_present;
+    // Each position on the bus: 0 the master, 1 the slave
+    for (int device=0; device<NUM_DRIVES; device++) {
+        cf_card_state_t state = cf_device_state(device);
+        int drive;
         /*
          * With the slave position selected, a master with no slave may
          * answer for it with odd status values, so only count a slave
          * that says it's ready.
          */
-        bool_t present = (drive == CF_DRIVE_MASTER) ? (state != CF_CARD_ABSENT)
-                                                    : (state == CF_CARD_READY);
+        bool_t present = (device == CF_DRIVE_MASTER) ? (state != CF_CARD_ABSENT)
+                                                     : (state == CF_CARD_READY);
 
-        if (slot_state[drive] == SLOT_UNKNOWN) {
-            // First look: whatever's there was dealt with at boot
-            slot_state[drive] = present ?
-                (drive_has_devices(drive) ? SLOT_MOUNTED : SLOT_FAILED) : SLOT_EMPTY;
+        if (slot_state[device] == SLOT_UNKNOWN) {
+            // First look: whatever's there was dealt with at boot (drive N at position N)
+            slot_state[device] = present ?
+                (drive_has_devices(device) ? SLOT_MOUNTED : SLOT_FAILED) : SLOT_EMPTY;
             continue;
         }
 
-        was_present = (slot_state[drive] != SLOT_EMPTY);
-        if (present == was_present) {
-            pending[drive] = NO;
+        drive = drive_at(device);
+        if (present == (drive >= 0)) {
+            pending[device] = NO;
             continue;
         }
 
-        if (pending[drive] == NO) {
-            pending[drive] = YES;       // look again next time
+        if (pending[device] == NO) {
+            pending[device] = YES;      // look again next time
             continue;
         }
 
-        pending[drive] = NO;
-        changed = YES;
+        pending[device] = NO;
 
         if (present) {
+            drive = free_drive();
+            if (drive < 0) {
+                continue;               // (both drives in use: can't be)
+            }
+            changed = YES;
+            cf_set_bus_device(drive, device);
             card_in(drive);
+            if ((drive != device) && (slot_state[drive] == SLOT_MOUNTED)) {
+                printk("(It's cf%d, but it's the IDE slave until the board's next reset:\n"
+                       " a card put in while the board's running always is)\n", drive);
+            }
         }
         else {
+            changed = YES;
             card_out(drive);
         }
     }
@@ -283,8 +333,15 @@ void handle_eject_command(int argc, char *argv[]) {
     }
 
     slot_state[drive] = SLOT_EJECTED;
-    pending[drive] = NO;
+    pending[cf_bus_device(drive)] = NO;
     printk("CF card #%d can be removed\n", drive);
+
+    // The other card in, as the slave: a card put back now would clash with it
+    if (((slot_state[1 - drive] == SLOT_MOUNTED) || (slot_state[1 - drive] == SLOT_FAILED)) &&
+        (cf_bus_device(1 - drive) == CF_DRIVE_SLAVE)) {
+        printk("With the other card in, put this one back only with the board off, or\n"
+               "press reset straight after: it'd come up as the IDE slave, as the other is\n");
+    }
 }
 
 void handle_mount_command(int argc, char *argv[]) {
@@ -308,7 +365,7 @@ void handle_mount_command(int argc, char *argv[]) {
     }
 
     card_in(drive);
-    pending[drive] = NO;
+    pending[cf_bus_device(drive)] = NO;
 
     if (slot_state[drive] != SLOT_MOUNTED) {
         command_failed();

@@ -125,6 +125,9 @@ typedef enum {
 int cf_init(void);
 int cf_setup_drive(uint8_t drive_num);
 cf_card_state_t cf_card_state(uint8_t drive_num);
+cf_card_state_t cf_device_state(uint8_t device);    // at a bus position: 0 master, 1 slave
+void cf_set_bus_device(uint8_t drive_num, uint8_t device);
+uint8_t cf_bus_device(uint8_t drive_num);
 bool_t cf_wait_card_ready(uint8_t drive_num, uint32_t timeout_ms);
 int cf_standby(uint8_t drive_num);
 int cf_read(uint8_t drive_num, uint32_t sector, uint8_t *buffer);

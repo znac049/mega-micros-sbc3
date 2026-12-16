@@ -243,6 +243,8 @@ While the monitor waits at its prompt, it notices cards going in and out:
 
 Nothing is noticed while a command or program is running; that waits for the prompt.
 
+A card plugged in while the board's running comes up as the IDE slave, whichever socket it's in: it powers up before its CSEL pin connects, so it can't see its adapter's master jumper, and it stays the slave until the board's next reset. Which socket it's in can't be told, so it gets the drive that was last taken out (or the lowest that's free): eject `cf0`, put it back, and it's `cf0` again, talked to as the slave. With a card in use in the slave socket, though, a card put back into the master socket clashes with it (both are the slave): `eject` says so. Put it back with the board off, or press reset straight after putting it in.
+
 ### echo - print a line
 #### Synopsis
 ```

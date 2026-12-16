@@ -31,6 +31,28 @@ SOFTWARE.
 #include "micromon.h"
 
 /*
+ * Which device on the IDE bus each drive is: normally drive 0 is the
+ * master and drive 1 the slave. But a card plugged in while the board's
+ * running comes up as the slave, whichever socket it's in: it powers up
+ * before its CSEL pin has connected, so it doesn't see its adapter's
+ * master jumper, and it stays the slave until the board's next reset (the
+ * software reset can't be reached: /CS2 isn't connected). cf_hotplug.c
+ * then gives it the drive it was taken out of, and this has it talked to
+ * as the slave.
+ */
+static uint8_t bus_device[2] = { CF_DRIVE_MASTER, CF_DRIVE_SLAVE };
+
+#define DEV_BIT(drive)  (bus_device[(drive) & 1] ? 0x10 : 0)
+
+void cf_set_bus_device(uint8_t drive_num, uint8_t device) {
+    bus_device[drive_num & 1] = device & 1;
+}
+
+uint8_t cf_bus_device(uint8_t drive_num) {
+    return bus_device[drive_num & 1];
+}
+
+/*
  * Get the card in drive_num's position ready for use: interrupts off and
  * 16-bit transfers. Used at boot and when a card is plugged in.
  */
@@ -49,7 +71,7 @@ int cf_setup_drive(uint8_t drive_num) {
      * cf_drive_ready() call - and commands sent to a missing slave are
      * aborted.
      */
-    *cf_reg_lba3 = 0xe0 | (drive_num ? 0x10 : 0);
+    *cf_reg_lba3 = 0xe0 | DEV_BIT(drive_num);
     CF_DELAY_400NS();
 
     if (_cf_wait_busy() == NOT_OK) {
@@ -90,24 +112,28 @@ int cf_init(void) {
 }
 
 /*
- * A quick look at whether there's a card in drive_num's position, for
- * noticing one being plugged in or pulled out. With no card, nothing
- * drives the bus and the status register reads $00 (or $FF). A card
- * that's still starting up shows BSY.
+ * A quick look at whether there's a card at a device position on the bus
+ * (0: master, 1: slave), for noticing one being plugged in or pulled out.
+ * With no card, nothing drives the bus: a read gives back whatever was
+ * last on it - here, the select just written ($E0 or $F0, which looks
+ * BSY). So $00 is put on it first (in the feature register, which nothing
+ * reads), and with no card the status reads $00 (or $FF, with pull-ups).
+ * A card that's still starting up shows BSY.
  */
-cf_card_state_t cf_card_state(uint8_t drive_num) {
+cf_card_state_t cf_device_state(uint8_t device) {
     uint8_t status;
 
-    if (drive_num > 1) {
+    if (device > 1) {
         return CF_CARD_ABSENT;
     }
 
-    *cf_reg_lba3 = 0xe0 | (drive_num ? 0x10 : 0);
+    *cf_reg_lba3 = 0xe0 | (device ? 0x10 : 0);
     CF_DELAY_400NS();
+    *cf_reg_feature = 0x00;
     status = *cf_reg_status;
 
     // Leave the master selected, as everything else expects
-    if (drive_num != CF_DRIVE_MASTER) {
+    if (device != CF_DRIVE_MASTER) {
         *cf_reg_lba3 = 0xe0;
     }
 
@@ -121,6 +147,15 @@ cf_card_state_t cf_card_state(uint8_t drive_num) {
 
     return ((status & (CF_ST_RDY | CF_ST_DSC)) == (CF_ST_RDY | CF_ST_DSC)) ?
         CF_CARD_READY : CF_CARD_BUSY;
+}
+
+// The same, for a drive (at whichever position it is)
+cf_card_state_t cf_card_state(uint8_t drive_num) {
+    if (drive_num > 1) {
+        return CF_CARD_ABSENT;
+    }
+
+    return cf_device_state(bus_device[drive_num]);
 }
 
 /*
@@ -153,7 +188,7 @@ int cf_standby(uint8_t drive_num) {
         return NOT_OK;
     }
 
-    *cf_reg_lba3 = 0xe0 | (drive_num ? 0x10 : 0);
+    *cf_reg_lba3 = 0xe0 | DEV_BIT(drive_num);
     CF_DELAY_400NS();
     *cf_reg_command = CF_CMD_STANDBY_IMMEDIATE;
     CF_DELAY_400NS();
@@ -209,7 +244,7 @@ static void cf_set_lba(uint8_t drive_num, uint32_t sector) {
     *cf_reg_lba0 = (uint8_t) sector;
     *cf_reg_lba1 = (uint8_t) (sector >> 8);
     *cf_reg_lba2 = (uint8_t) (sector >> 16);
-    *cf_reg_lba3 = 0xe0 | ((drive_num & 1)<<4) | (uint8_t) ((sector >> 24) & 0x0f);
+    *cf_reg_lba3 = 0xe0 | DEV_BIT(drive_num) | (uint8_t) ((sector >> 24) & 0x0f);
 }
 
 int cf_read(uint8_t drive_num, uint32_t sector, uint8_t *buffer) {
@@ -313,7 +348,7 @@ uint8_t cf_drive_ready(uint8_t drive_num) {
     }
 
     // Select drive
-    *cf_reg_lba3 = 0xe0 | (drive_num?0x10:0);
+    *cf_reg_lba3 = 0xe0 | DEV_BIT(drive_num);
 
     for (int i=0; i<1000; i++) {
         if ((*cf_reg_status & cf_good) == cf_good) {
@@ -355,7 +390,7 @@ int cf_identify(uint8_t drive_num, cf_info_t *info) {
     }
 
     _cf_wait_busy();
-    *cf_reg_lba3 = 0xe0 | (drive_num?0x10:0);
+    *cf_reg_lba3 = 0xe0 | DEV_BIT(drive_num);
     *cf_reg_command = CF_CMD_IDENTIFY;
     _cf_wait_busy();
 
