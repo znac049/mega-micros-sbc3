@@ -40,7 +40,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 162;
+static int MAGIC_BUILD_NUMBER = 166;
 
 
 uint32_t ram_low_size;
@@ -146,10 +146,10 @@ static void pr_banner(void) {
     // CPU, and FPU if there's one
     printk("68030 running at %dMHz\n", measure_cpu_clock());
     if (fpu_type) {
-        printk("%d floating point coprocessor\n", fpu_type);
+        printk("%d Floating-Point Coprocessor (FPU)\n", fpu_type);
     }
     else {
-        printk("No floating point coprocessor\n");
+        printk("No Floating-Point Coprocessor (FPU)\n");
     }
     
     // RAM
@@ -373,16 +373,18 @@ void setup(void) {
     }
 
     /*
-     * The video card next, as with the ACRTC MODE jumper fitted it's the
+     * The video card next, as with the ACRTC MODE jumper open it's the
      * console, and everything from here on should be on it. Its terminal
-     * is started either way: without the jumper, errors go to it.
+     * is started either way. The jumper's sense is the original ROM's:
+     * open, "console supported" (the console on the screen); fitted,
+     * "graphics only" (the console on SER1).
      */
     if (acrtc3_present) {
         printk("Configuring ACRTC-3\n");
         acrtc_console = YES;
         acrtc_init();
     }
-    console_route((jumpers & ACRTC_MODE_JUMPER) ? YES : NO);
+    console_route((jumpers & ACRTC_MODE_JUMPER) ? NO : YES);
 
     /* constants used by the expression evaluator */
     init_constants();

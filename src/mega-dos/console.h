@@ -29,9 +29,10 @@ SOFTWARE.
  * Where the console is: its input, its output, and errors (programs'
  * stderr) each go to one of the serial ports or the ACRTC-3's screen.
  *
- * With the ACRTC MODE jumper fitted (and the card there):
+ * With the ACRTC MODE jumper open ("console supported", as the original
+ * ROM has it), and the card there:
  *     input from SER2, output and errors on the screen (//con)
- * Without it:
+ * With it fitted ("graphics only"), or no card:
  *     input from, and output and errors to, SER1
  */
 typedef enum {

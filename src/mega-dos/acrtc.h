@@ -55,8 +55,8 @@ SOFTWARE.
  */
 extern bool_t acrtc_console;
 
-/* The ACRTC MODE jumper (IP5): the console is on the screen (console.c) */
-#define ACRTC_MODE_JUMPER   0x20
+/* The ACRTC MODE jumper (IP5): open, the console is on the screen (console.c) */
+#define ACRTC_MODE_JUMPER   0x20    // IP5, low when fitted: fitted is "graphics only"
 
 /* Set up the ACRTC-3 card and show a proof of life screen (acrtc.c) */
 bool_t acrtc_init(void);

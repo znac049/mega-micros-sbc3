@@ -30,13 +30,13 @@ How startup errors are displayed depends on how early in the initialisation code
 ### Where the console is
 Straight after the serial ports, the monitor sets up the ACRTC-3 video card, if there is one. Then the **ACRTC MODE** jumper (JB2, IP5) decides where the console is:
 
-| | ACRTC MODE fitted | ACRTC MODE open |
+| | ACRTC MODE open ("console supported") | ACRTC MODE fitted ("graphics only") |
 |---|---|---|
 | Console input | SER2 (`//ser2`) | SER1 (`//ser1`) |
 | Console output | the screen (`//con`) | SER1 |
 | Errors | the screen | SER1 |
 
-So with the jumper fitted, the board is a computer in its own right: a keyboard (or terminal) on SER2, and the screen. Without it, everything is on the serial terminal on SER1. Errors always go where the console's output does. A line saying where the console has gone is printed where it was. If the jumper is fitted but there's no ACRTC-3, or its screen isn't working, the console stays on SER1. **video console on|off** moves it while the monitor is running.
+That's the original ROM's sense of the jumper. So with the jumper open, the board is a computer in its own right: a keyboard (or terminal) on SER2, and the screen. With it fitted, everything is on the serial terminal on SER1. Errors always go where the console's output does. A line saying where the console has gone is printed where it was. With no ACRTC-3, the console's on SER1 whatever the jumper; if the card's there but its screen isn't working, it stays on SER1 too, and says so. **video console on|off** moves it while the monitor is running.
 
 "Errors" are what programs write to standard error (fd 2, `stderr`). The console is what the monitor itself prints and reads, and programs' standard input and output (fds 0 and 1, and BIOS port 0).
 
@@ -704,7 +704,7 @@ A few things differ, because FAT is a simpler filesystem:
 - There is no journal, as with ext2: if the board is reset while writing, run a check (`fsck.fat`, or `chkdsk` on Windows) on the card.
 
 ## Stopping a program
-Sending a **break** on the console's input port (SER1, or SER2 with the ACRTC MODE jumper fitted: see [Where the console is](#where-the-console-is)) stops whatever program is running and brings you back to the prompt, with `*** Break`. The program ends as though it had called `exit(130)`, as a Ctrl-C does in a Unix shell: its files are closed and its memory freed, and a script that ran it stops (whether or not it was run with **-e**), saying where. A break at the prompt, with nothing running, does nothing.
+Sending a **break** on the console's input port (SER1, or SER2 with the ACRTC MODE jumper open: see [Where the console is](#where-the-console-is)) stops whatever program is running and brings you back to the prompt, with `*** Break`. The program ends as though it had called `exit(130)`, as a Ctrl-C does in a Unix shell: its files are closed and its memory freed, and a script that ran it stops (whether or not it was run with **-e**), saying where. A break at the prompt, with nothing running, does nothing.
 
 How to send a break depends on the terminal program:
 
@@ -751,7 +751,7 @@ The result comes back in `d0`. The trap handler saves and restores `d1`–`d7` a
 Most calls return 0 (`OK`) when they work and -1 (`NOT_OK`) when they fail. Calls that return a count, a position or a pointer say so below. When a call fails, the monitor's `errno` value is stored in the long word given for it, and `syscall()` copies it into the program's `errno`. Check `errno` only after a call has failed: when one works, it can still hold the value from an earlier failure. A call number of 29 or more returns -1 and doesn't set the error number.
 
 ### Conventions
-- **Serial ports** are numbered: 0 for the console, wherever it is (SER1, or with the ACRTC MODE jumper, input from SER2 and output on the screen), and 1 for SER2. Any other number fails. Opened as files, the ports themselves are `//ser1` and `//ser2`, and the screen is `//con`.
+- **Serial ports** are numbered: 0 for the console, wherever it is (SER1, or with the ACRTC MODE jumper open, input from SER2 and output on the screen), and 1 for SER2. Any other number fails. Opened as files, the ports themselves are `//ser1` and `//ser2`, and the screen is `//con`.
 - **Files**: a program starts with file descriptors 0 (standard input), 1 (standard output) and 2 (standard error) open on the console's input, output and errors: see [Where the console is](#where-the-console-is). Opening a file gives it the lowest free descriptor, and up to 32 can be open at once, including those three. Files the program leaves open are closed when it ends.
 - **Paths** are like the monitor's: `/<mount>/...` from the top, such as `/cf0/bin/nethack`, or relative to the current directory. The current directory is shared with the monitor, so it's still in effect after the program ends.
 - **Owners**: the memory calls take the caller's process ID, which is what the library's `getpid()` returns: 2 for a program, 1 for the monitor. A program's memory is freed when it ends.

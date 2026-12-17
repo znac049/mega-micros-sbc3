@@ -362,11 +362,6 @@ int main(int argc, char *argv[]) {
 
     memcpy((void *)tramp, boot_trampoline, tramp_size);
 
-    // EmuTOS expects the ACRTC set up as Steve's monitor leaves it
-    if (reset_acrtc()) {
-        printf("ACRTC3 reset for EmuTOS\n");
-    }
-
     printf("Starting the loader at $%08lx...\n", LOAD_ADDR);
 
     // Console output is sent under interrupts, which the trampoline turns
@@ -374,6 +369,15 @@ int main(int argc, char *argv[]) {
     fflush(NULL);
 
     quiet_devices();
+
+    /*
+     * EmuTOS expects the ACRTC set up as Steve's monitor leaves it. That's
+     * done last, with interrupts off: the console draws on the card too
+     * (keeping a glyph in its pattern RAM, its colours, its origin), so
+     * anything printed after it would undo some of it. (Nothing can be
+     * printed now, so a complaint from it isn't seen: EmuTOS will hang.)
+     */
+    (void)reset_acrtc();
 
     // There's no coming back from here
     ((trampoline_t)tramp)(size, (void *)image, (void *)LOAD_ADDR, (void *)LOAD_ADDR, (void *)stack_top);

@@ -28,9 +28,11 @@ It's on the ROM disk, in **/rom0/bin**.
 4. Stops the interrupts the monitor set up: the PI/T's millisecond timer,
    which EmuTOS doesn't know about, and the DUART's (EmuTOS sets up its
    own).
-5. Resets the ACRTC-3 video card, if it's there, so EmuTOS finds it idle:
-   **ACRTC3 reset for EmuTOS** is printed. A card that won't take commands
-   is reported.
+5. Prints **Starting the loader at $00380000...**, and then, with
+   interrupts off, resets the ACRTC-3 video card, so EmuTOS finds it as
+   it expects: idle, with its drawing set up. That's done last because the
+   console draws on the card too: anything printed afterwards would undo
+   some of it, and EmuTOS would hang.
 6. Copies a small trampoline above the staged loader, with its own stack.
    With interrupts and the caches off, it copies the loader to $380000 and
    jumps to it.

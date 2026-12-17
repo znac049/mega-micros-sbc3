@@ -61,17 +61,19 @@ static bool_t screen_ready(void) {
 }
 
 /*
- * Set where the console is: screen_mode is the ACRTC MODE jumper (or
- * "video console on"). The screen has to be working (acrtc_init() done)
+ * Set where the console is: want_screen is the ACRTC MODE jumper being
+ * open (or "video console on"). The screen has to be working (acrtc_init() done)
  * for it to be used. Programs' stdin, stdout and stderr follow, from now
  * on.
  */
 void console_route(bool_t want_screen) {
     con_dev_t in, out;
 
+    // (With no card at all, the console's simply on SER1: that's not worth a word)
     if (want_screen && !screen_ready()) {
-        printk("ACRTC MODE, but %s: the console stays on SER1\n",
-               acrtc3_present ? "the screen isn't working" : "there's no ACRTC-3 card");
+        if (acrtc3_present) {
+            printk("The ACRTC-3's screen isn't working: the console stays on SER1\n");
+        }
         want_screen = NO;
     }
 

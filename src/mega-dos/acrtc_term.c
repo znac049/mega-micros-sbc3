@@ -27,9 +27,9 @@ SOFTWARE.
  * MegaMono font, from IBM Plex Mono), in the 16 CGA colours, understanding
  * the usual ANSI/VT100 escape sequences.
  *
- * With the card's ACRTC MODE jumper open ("console supported"), everything
- * written to the console (ser1) is shown here as well. Input still comes
- * from the serial port.
+ * With the ACRTC MODE jumper open ("console supported", as the original
+ * ROM has it), this is the console's output, and its input comes from
+ * SER2 (console.c).
  *
  * Characters are drawn by the ACRTC itself, the way Steve Crompton's
  * monitor does it: the glyph goes into the ACRTC's pattern RAM (WPTN, 8
