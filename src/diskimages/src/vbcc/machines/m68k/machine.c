@@ -3634,6 +3634,8 @@ int must_convert(int o,int t,int const_expr)
     return 1;
 }
 
+static int commobj;  /* a "comm name," is waiting for its size */
+
 void gen_ds(FILE *f,zmax size,type *t)
 /*  This function has to create <size> bytes of storage */
 /*  initialized with zero.                              */
@@ -3647,7 +3649,11 @@ void gen_ds(FILE *f,zmax size,type *t)
     newobj=0;
   }else{
     /*if(section!=BSS&&section!=SPECIAL&&newobj){emit(f,bssname);if(f) section=BSS;}*/
-    emit(f,"\tds.b\t%ld\n",zm2l(size));newobj=0;
+    if(newobj&&commobj)
+      emit(f,"%ld\n",zm2l(size));	/* the size, after "comm name," */
+    else
+      emit(f,"\tds.b\t%ld\n",zm2l(size));
+    newobj=0;commobj=0;
   }
 }
 
@@ -3718,7 +3724,11 @@ void gen_var_head(FILE *f,Var *v)
 	else
 	  emit(f,"\t.global\t%s%s\n\t.%scomm\t%s%s,",idprefix,v->identifier,(USE_COMMONS?"":"l"),idprefix,v->identifier);
       }else{
-	emit(f,"\tcnop\t0,4\n%s%s\n",idprefix,v->identifier);
+	if(section==BSS&&USE_COMMONS){
+	  emit(f,"\tcomm\t%s%s,",idprefix,v->identifier);
+	  commobj=1;
+	}else
+	  emit(f,"\tcnop\t0,4\n%s%s\n",idprefix,v->identifier);
       }
       newobj=1;
     }
@@ -4063,11 +4073,11 @@ void gen_code(FILE *f,IC *p,Var *v,zmax offset)
 	if(GAS){
 	  emit(f,"\t.align\t2\n");
 	  emit(f,"%s%d:\n",labprefix,tabl);
-	  emit_jump_table(f,ct,"\t.long\t","l",defl);
+	  emit_jump_table(f,ct,"\t.long\t",labprefix,defl);
 	}else{
 	  emit(f,"\tcnop\t0,4\n");
 	  emit(f,"%s%d\n",labprefix,tabl);
-	  emit_jump_table(f,ct,"\tdc.l\t","l",defl);
+	  emit_jump_table(f,ct,"\tdc.l\t",labprefix,defl);
 	}
 	if(ct->next_ic->code!=BRA||regs[r]||(ar&&regs[ar])){
 	  if(regs[r]||(ar&&regs[ar])){

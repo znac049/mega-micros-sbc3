@@ -878,7 +878,7 @@ static signed char getreg(char **start,int indexreg)
     p = loc->str;
     q = p + loc->len;
   }
-  else if (ISIDSTART(*s) || (elfregs && *s=='%')) {
+  else if ((!elfregs && ISIDSTART(*s)) || (elfregs && *s=='%')) {
     p = s++;
     while (ISIDCHAR(*s) && *s!='.')
       s++;
@@ -998,7 +998,7 @@ static signed char getbreg(char **start)
     p = loc->str;
     q = p + loc->len;
   }
-  else if (ISIDSTART(*s) || (elfregs && *s=='%')) {
+  else if ((!elfregs && ISIDSTART(*s)) || (elfregs && *s=='%')) {
     p = s++;
     while (ISIDCHAR(*s) && *s!='.')
       s++;
@@ -1035,7 +1035,7 @@ static signed char getfreg(char **start)
     p = loc->str;
     q = p + loc->len;
   }
-  else if (ISIDSTART(*s) || (elfregs && *s=='%')) {
+  else if ((!elfregs && ISIDSTART(*s)) || (elfregs && *s=='%')) {
     p = s++;
     while (ISIDCHAR(*s) && *s!='.')
       s++;
@@ -1149,9 +1149,10 @@ static char *getspecreg(char *s,operand *op,int first,int last,int cpuchk)
     q = p + loc->len;
   }
   else {
-    if (elfregs && *s=='%')
+    int pct = elfregs && *s=='%';  /* with -elfregs, only %name is a register */
+    if (pct)
       s++;
-    if (ISIDSTART(*s)) {
+    if (ISIDSTART(*s) && (pct || !elfregs)) {
       p = s++;
       while (ISIDCHAR(*s) && *s!='.')
         s++;
@@ -1201,9 +1202,10 @@ static char *getctrlreg(char *s,operand *op,int first,int last)
     q = p + loc->len;
   }
   else {
-    if (elfregs && *s=='%')
+    int pct = elfregs && *s=='%';  /* with -elfregs, only %name is a register */
+    if (pct)
       s++;
-    if (ISIDSTART(*s)) {
+    if (ISIDSTART(*s) && (pct || !elfregs)) {
       p = s++;
       while (ISIDCHAR(*s) && *s!='.')
         s++;
@@ -1396,7 +1398,7 @@ static short getbasereg(char **start)
     q = p + loc->len;
     r = -1;
   }
-  else if (ISIDSTART(*s) || (elfregs && *s=='%')) {
+  else if ((!elfregs && ISIDSTART(*s)) || (elfregs && *s=='%')) {
     p = s++;
     while (ISIDCHAR(*s) && *s!='.')
       s++;
