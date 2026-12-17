@@ -16,7 +16,13 @@ first: inc_build rom
 
 scp: first romdisk
 	cat $(MONITORIMAGE) inbetween.bin $(ROMDISK) >$(ROMIMAGE)
-	python3 patch_sum.py $(ROMIMAGE) `grep romsum micromon.map | awk '{print $$1;}'`
+	@# The checksum goes in romsum (mon_crt0.asm): its address from the map.
+	@# Without it patch_sum.py would use the last longword, which can be the
+	@# romdisk's, so that's an error
+	@addr=`awk '$$2 == "romsum" { print $$1 }' $(MAP)`; \
+	if [ -z "$$addr" ]; then echo "romsum isn't in $(MAP)" >&2; exit 1; fi; \
+	echo python3 patch_sum.py $(ROMIMAGE) $$addr; \
+	python3 patch_sum.py $(ROMIMAGE) $$addr
 	scp $(ROMIMAGE) $(REMOTE_USER):$(REMOTE_DIR)
 	scp $(ROMIMAGE) bob@192.168.1.60:mame/roms/sbc3
 

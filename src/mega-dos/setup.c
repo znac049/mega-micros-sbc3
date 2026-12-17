@@ -40,7 +40,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 167;
+static int MAGIC_BUILD_NUMBER = 173;
 
 
 uint32_t ram_low_size;
@@ -144,13 +144,14 @@ static void pr_banner(void) {
     printk("\nHardware:\n\n");
 
     // CPU, and FPU if there's one
-    printk("68030 running at %dMHz\n", measure_cpu_clock());
+    printk("68030 Enhanced 32-bit Processor\n");
     if (fpu_type) {
         printk("%d Floating-Point Coprocessor (FPU)\n", fpu_type);
     }
     else {
         printk("No Floating-Point Coprocessor (FPU)\n");
     }
+    printk("CPU Clock %dMHz\n", measure_cpu_clock());
     
     // RAM
     if (ram_high_size != 0) {
@@ -368,23 +369,30 @@ void setup(void) {
      * first (through the DUART's OP5): the board's reset doesn't reach it.
      */
     ikbd_hardware_reset();
-    if (ikbd_probe()) {
+    bool_t keyboard = ikbd_probe();
+    if (keyboard) {
         printk("Atari keyboard controller on SER2\n");
     }
 
     /*
      * The video card next, as with the ACRTC MODE jumper open it's the
-     * console, and everything from here on should be on it. Its terminal
-     * is started either way. The jumper's sense is the original ROM's:
-     * open, "console supported" (the console on the screen); fitted,
-     * "graphics only" (the console on SER1).
+     * console, and everything from here on should be on it. The jumper's
+     * sense is the original ROM's: open, "console supported" (the console
+     * on the screen); fitted, "graphics only" (the console on SER1).
+     *
+     * The screen's terminal is started even with the console on SER1, if
+     * there's a keyboard to use it with (//con, "video console on"). With
+     * neither, the screen shows the test card instead, to say the card's
+     * working; the terminal takes over from it when it's wanted.
      */
+    bool_t want_screen = (jumpers & ACRTC_MODE_JUMPER) ? NO : YES;
+
     if (acrtc3_present) {
         printk("Configuring ACRTC-3\n");
-        acrtc_console = YES;
+        acrtc_console = (want_screen || keyboard) ? YES : NO;
         acrtc_init();
     }
-    console_route((jumpers & ACRTC_MODE_JUMPER) ? NO : YES);
+    console_route(want_screen);
 
     /* constants used by the expression evaluator */
     init_constants();

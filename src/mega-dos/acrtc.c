@@ -142,6 +142,7 @@ static const h_timing_t h_timings[] = {
 static const h_timing_t *h_timing = &h_timings[0];
 
 bool_t acrtc_console;
+static bool_t card_ok;          // acrtc_init() last worked
 
 #define V_TOTAL         525
 #define V_SYNC          2
@@ -506,7 +507,29 @@ bool_t acrtc_init(void) {
     }
 
     printk("ACRTC3 video: %s (%s access)\n", msg, h_timing->name);
+    card_ok = ok;
     return ok;
+}
+
+/*
+ * The screen's terminal, for the console or //con. If the card's showing
+ * the test card, the terminal replaces it (the card's set up already: the
+ * terminal just clears the screen and starts). NO if the card isn't
+ * there or isn't working.
+ */
+bool_t acrtc_screen_start(void) {
+    if (!acrtc3_present || !card_ok) {
+        return NO;
+    }
+    if (!acrtc_term_active()) {
+        acrtc_console = YES;            // and on "video init", from now on
+        acrtc_term_start();
+        if (!acrtc_term_active() || !wait_status(ACRTC_SR_WFE | ACRTC_SR_CED)) {
+            acrtc_term_stop();
+            return NO;
+        }
+    }
+    return YES;
 }
 
 /*

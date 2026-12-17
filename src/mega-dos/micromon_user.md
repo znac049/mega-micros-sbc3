@@ -38,9 +38,11 @@ Straight after the serial ports, the monitor sets up the ACRTC-3 video card, if 
 
 That's the original ROM's sense of the jumper. So with the jumper open, the board is a computer in its own right: a keyboard (or terminal) on SER2, and the screen. With it fitted, everything is on the serial terminal on SER1. Errors always go where the console's output does. A line saying where the console has gone is printed where it was. With no ACRTC-3, the console's on SER1 whatever the jumper; if the card's there but its screen isn't working, it stays on SER1 too, and says so. **video console on|off** moves it while the monitor is running.
 
+With the jumper fitted and no keyboard controller answering on SER2, nothing will type on the screen, so instead of an empty screen the card shows its test card: "Mega-DOS" and "ACRTC-3 640x480" over the 16 colours in bars, which says the card and monitor are working. The screen's terminal takes over from it when it's wanted (**video console on**, or a program opening `//con`).
+
 "Errors" are what programs write to standard error (fd 2, `stderr`). The console is what the monitor itself prints and reads, and programs' standard input and output (fds 0 and 1, and BIOS port 0).
 
-SER2 starts at 230400 baud, for the network bridge; `ser2 baud <rate>` sets it for a terminal, and it can go in **/rom0/etc/rc** or a profile. A **break**, to stop a program, comes from wherever the console's input is: SER2 with the jumper fitted, SER1 without.
+SER2 starts at 230400 baud, for the network bridge; `ser2 baud <rate>` sets it for a terminal, and it can go in **/rom0/etc/rc** or a profile. A **break**, to stop a program, comes from wherever the console's input is: SER2 with the jumper open, SER1 with it fitted.
 
 ### The keyboard
 Two jumpers connect SER2 either to the USB2 connector or to the board's keyboard controller: an ATmega328 that makes a PS/2 keyboard (and mouse) look like an Atari ST keyboard (an IKBD), running [KEMOJO](https://github.com/codesmythe/KEMOJO)'s firmware. The monitor can't see those jumpers, so at startup it asks: it sets SER2 to 9600 baud and sends the IKBD reset command (`$80 $01`). If the answer (`$F1`) comes back, it prints **Keyboard controller on SER2**, turns the mouse and joysticks off and leaves SER2 at 9600. Otherwise SER2 goes back to its usual speed. A terminal on USB2 may see a couple of stray characters while the monitor asks.

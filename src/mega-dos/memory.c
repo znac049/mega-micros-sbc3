@@ -711,19 +711,22 @@ int test_ram(uint32_t start_addr, uint32_t end_addr) {
     printk(" Testing......");
     res = mem_test_quick(start_addr, end_addr, YES, &r);
 
+    // Back over the dots (the spinner's on the last): the result covers them.
+    // No padding after it: the line's 74 columns with ": PASS", and padding
+    // took it past 80, which the screen's console wraps (a blank line)
     for (int j=0; j<6; j++) {
         printk("%c", BS);
     }
 
     if (res != OK) {
-        printk(": FAIL          ");
+        printk(": FAIL");
         pr_mem_test_failure(&r);
     }
     else if (r.aborted == YES) {
-        printk(": ABORTED       \n");
+        printk(": ABORTED\n");
     }
     else {
-        printk(": PASS          \n");
+        printk(": PASS\n");
     }
 
     return res;

@@ -56,8 +56,9 @@ bool_t console_screen_mode(void) {
     return screen_mode;
 }
 
+// (Starting the screen's terminal, if the card's showing the test card)
 static bool_t screen_ready(void) {
-    return (acrtc3_present && acrtc_term_active()) ? YES : NO;
+    return acrtc_screen_start();
 }
 
 /*
