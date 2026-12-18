@@ -48,6 +48,26 @@ cs_inner        dbra    d0,cs_inner
                 movec   d0,cacr
 cs_done         rts
 
+;
+; void cpu_spin_n(uint32_t n)
+;
+; The same, for n DBRA iterations (1 to 65536). The call, and setting up
+; the cache, take a few more clocks, the same each time: measure_cpu_clock()
+; times two lengths, and only the difference counts.
+;
+cpu_spin_n::
+                move.l  4(sp),d0
+                beq.s   csn_done
+                movec   cacr,a0                 ; Save the cache settings
+                move.l  a0,d1
+                ori.l   #$09,d1                 ; Clear and enable the I-cache
+                movec   d1,cacr
+                subq.l  #1,d0                   ; DBRA runs n times from n-1
+csn_loop        dbra    d0,csn_loop
+                move.l  a0,d1
+                movec   d1,cacr
+csn_done        rts
+
 
 ; Result in d0:
 ;    0: 68000/68008

@@ -289,7 +289,9 @@ int main(int argc, char *argv[])
         const int khz = syscall(BIOS_CPU_CLOCK, 0, 0, 0);
 
         if (khz > 0) {
-            printf("A 68030 at %d.%02dMHz.\n", khz / 1000, (khz % 1000 + 5) / 10 % 100);
+            const int hundredths = (khz + 5) / 10;      // of a MHz, rounded
+
+            printf("A 68030 at %d.%02dMHz.\n", hundredths / 100, hundredths % 100);
         }
     }
 
