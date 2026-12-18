@@ -74,7 +74,7 @@ SOFTWARE.
 /* Default colours (CGA numbers): white on blue, until the color command changes them */
 #define DEFAULT_FG      default_fg
 #define DEFAULT_BG      default_bg
-#define INITIAL_FG      15
+#define INITIAL_FG      7
 #define INITIAL_BG      1
 static uint8_t default_fg = INITIAL_FG, default_bg = INITIAL_BG;
 
