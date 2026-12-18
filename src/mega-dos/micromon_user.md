@@ -190,7 +190,7 @@ Sets the colours text is written in, as numbers from 0 to 15; without a backgrou
 | 8 dark grey | 9 light blue | 10 light green | 11 light cyan |
 | 12 light red | 13 light magenta | 14 yellow | 15 white |
 
-On the screen (the ACRTC-3), everything already on it changes to the new colours, and they're the ones text goes back to when a program resets its colours (`ESC [ 0 m`) or clears the screen; they last until the board is reset, so **color** can go in **/rom0/etc/rc** or a profile. The default is 7 on 0. On a serial terminal, the colours are asked for with an ANSI escape sequence: the text already there stays as it was, and a program that resets its colours puts the terminal's own back.
+On the screen (the ACRTC-3), everything already on it changes to the new colours, and they're the ones text goes back to when a program resets its colours (`ESC [ 0 m`) or clears the screen; they last until the board is reset, so **color** can go in **/rom0/etc/rc** or a profile. The default is 15 on 1 (white on blue). On a serial terminal, the colours are asked for with an ANSI escape sequence: the text already there stays as it was, and a program that resets its colours puts the terminal's own back.
 
 ### dcache - control the data cache
 #### Synopsis

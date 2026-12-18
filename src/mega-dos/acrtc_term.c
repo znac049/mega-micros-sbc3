@@ -71,11 +71,11 @@ SOFTWARE.
 #define SCREEN_WORDS    (ROW_WORDS * TERM_ROWS)
 #define VRAM_WORDS      0x40000UL               // 512KB
 
-/* Default colours (CGA numbers): light grey on black, until the color command changes them */
+/* Default colours (CGA numbers): white on blue, until the color command changes them */
 #define DEFAULT_FG      default_fg
 #define DEFAULT_BG      default_bg
-#define INITIAL_FG      7
-#define INITIAL_BG      0
+#define INITIAL_FG      15
+#define INITIAL_BG      1
 static uint8_t default_fg = INITIAL_FG, default_bg = INITIAL_BG;
 
 /* The ACRTC's direct registers, commands and drawing parameter registers */
