@@ -61,6 +61,7 @@ SOFTWARE.
 
 #include "micromon.h"
 #include "acrtc.h"
+#include "console.h"
 #include "devices/fonts.h"
 #include "devices/pit.h"
 
@@ -270,8 +271,35 @@ static bool_t parse_byte(const char *s, long max, uint8_t *out) {
     return YES;
 }
 
+/*
+ * A swatch of an entry's colour: two spaces on it as the background. On
+ * the screen that's the entry itself (the terminal's background colours
+ * are the 16 entries: ANSI's 8, and their bright versions, in CGA order).
+ * A serial terminal has its own colours, so it's sent the RGB instead
+ * (24-bit colour, which most terminal programs understand), as the
+ * RAMDAC shows it: its 6 bits, scaled back up to 8.
+ */
+static void show_swatch(int i) {
+    static const uint8_t cga_to_ansi[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };
+
+    if (console_out == CON_SCREEN) {
+        printk("\033[%dm  \033[49m", ((i & 8) ? 100 : 40) + cga_to_ansi[i & 7]);
+    }
+    else {
+        int rgb[3];
+
+        for (int c = 0; c < 3; c++) {
+            int six = palette[i][c] >> 2;
+            rgb[c] = (six << 2) | (six >> 4);
+        }
+        printk("\033[48;2;%d;%d;%dm  \033[49m", rgb[0], rgb[1], rgb[2]);
+    }
+}
+
 static void show_palette_entry(int i) {
-    printk("%2d: %3d %3d %3d%s\n", i, palette[i][0], palette[i][1], palette[i][2],
+    printk("%2d: ", i);
+    show_swatch(i);
+    printk(" %3d %3d %3d%s\n", palette[i][0], palette[i][1], palette[i][2],
            (memcmp(palette[i], cga_palette[i], 3) == 0) ? "" : "  (changed)");
 }
 
@@ -295,7 +323,7 @@ void handle_palette_command(int argc, char *argv[]) {
     }
 
     if (argc == 1) {
-        printk("     red green blue\n");
+        printk("        red green blue\n");
         for (int i = 0; i < 16; i++) {
             show_palette_entry(i);
         }

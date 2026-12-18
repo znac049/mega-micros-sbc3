@@ -26,6 +26,7 @@ SOFTWARE.
 #include <extras.h>
 
 #include "micromon.h"
+#include "console.h"
 
 void cpu_spin(uint32_t n);
 
@@ -39,6 +40,11 @@ void cpu_spin(uint32_t n);
  * instruction cache, so ROM wait states don't matter) is timed against the
  * PI/T's 1ms tick, which has its own 10MHz clock. Interrupts stay on: the
  * tick handler steals well under 1% of the time.
+ *
+ * But the console's output is sent by interrupt, a character at a time,
+ * and at startup the banner's still going out: an interrupt per character
+ * during the loop took a couple of percent (40MHz measured as 39.2). So
+ * the console's finished first.
  */
 uint32_t cpu_clock_khz = 0;             // as last measured (for the banner, at startup)
 
@@ -46,6 +52,9 @@ int measure_cpu_clock(void) {
     uint32_t start;
     uint32_t elapsed;
     uint32_t khz;
+
+    // Nothing to send while it runs (see above)
+    console_flush();
 
     // Start just after a tick, so the time is known to within one tick
     start = ticks();
