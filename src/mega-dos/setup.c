@@ -40,7 +40,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 183;
+static int MAGIC_BUILD_NUMBER = 190;
 
 
 uint32_t ram_low_size;
@@ -63,8 +63,14 @@ char program_name[PATH_MAX];
 
 static char *jumper_txt[6] = {"TxA_EN", "TxB_EN", "XR_EN", "EMU_Boot", "Experimental", "ACRTC_MODE"};
 
-static void pr_section(const char *name, void *start, void *end) {
-    printk("%-8s $%06X-$%06X   %d\n", name, start, end, (uint32_t)end - (uint32_t)start);
+static void pr_section(const char *name, void *start, void *end, int newline) {
+    printk(" %-8s $%06X-$%06X  %8d", name, start, end, (uint32_t)end - (uint32_t)start - 1);
+    if (newline != NO) {
+        kputchar('\n');
+    }
+    else {
+        printk("   |   ");
+    }
 }
 
 static void padstr(const char *s, int cols) {
@@ -84,6 +90,7 @@ static void padstr(const char *s, int cols) {
 }
 
 static void pr_info(const char *msg, uint32_t start, uint32_t end, int print_nl) {
+    kputchar(' ');
     padstr(msg, PAD_COL);
     if ((start & 0xff000000) || (end & 0xff000000)) {
         printk(" [ $%08X-$%08X ]", start, end);
@@ -99,6 +106,7 @@ static void pr_info(const char *msg, uint32_t start, uint32_t end, int print_nl)
 static void pr_i2c(const char *msg, uint8_t addr) {
     uint8_t mask = 0x40;
 
+    kputchar(' ');
     padstr(msg, PAD_COL);
     printk(" [ Device ID:");
 
@@ -117,7 +125,7 @@ static void pr_i2c(const char *msg, uint8_t addr) {
 static void pr_jumpers(uint8_t jumpers) {
     int list_started = NO;
 
-    printk("\nJumpers JB2: ");
+    printk("\n Jumpers JB2: ");
     for (int i=0; i<6; i++) {
         if (jumpers & (1<<i)) {
             if (list_started == YES) {
@@ -127,7 +135,7 @@ static void pr_jumpers(uint8_t jumpers) {
             list_started = YES;
         }
     }
-    printk("\n\n");
+    printk("\n");
 
 }
 
@@ -141,24 +149,24 @@ static void pr_banner(void) {
  
  
     /* Hardware info */
-    printk("\nHardware:\n\n");
+    printk("\nHardware:\n");
 
     // CPU, and FPU if there's one
-    printk("68030 Enhanced 32-bit Processor\n");
+    printk(" 68030 Enhanced 32-bit Processor\n");
     if (fpu_type) {
-        printk("%d Floating-Point Coprocessor (FPU)\n", fpu_type);
+        printk(" %d Floating-Point Coprocessor (FPU)\n", fpu_type);
     }
     else {
-        printk("No Floating-Point Coprocessor (FPU)\n");
+        printk(" No Floating-Point Coprocessor (FPU)\n");
     }
-    printk("CPU Clock %dMHz\n", measure_cpu_clock());
+    printk(" CPU Clock %dMHz\n", measure_cpu_clock());
     
     // RAM
     if (ram_high_size != 0) {
-        snprintf(tmp_str, sizeof(tmp_str), "%dMB RAM detected (Bank 0)", (ram_low_size)/ONE_MEG);
+        snprintf(tmp_str, sizeof(tmp_str), " %dMB RAM detected (Bank 0)", (ram_low_size)/ONE_MEG);
     }
     else {
-        snprintf(tmp_str, sizeof(tmp_str), "%dMB RAM detected", (ram_low_size)/ONE_MEG);
+        snprintf(tmp_str, sizeof(tmp_str), " %dMB RAM detected", (ram_low_size)/ONE_MEG);
     }
 
     pr_info(tmp_str, RAM_LOW_BASE, RAM_LOW_BASE + ram_low_size-1, NO);
@@ -219,11 +227,12 @@ static void pr_banner(void) {
 
     /* Firmware info */
     printk("\nFirmware:\n");
-    pr_section("init",    &_pretext_start, &_postinit_end);
-    pr_section("code",    &_code_start,    &_code_end);
-    pr_section("ro data", &_rodata_start,  &_rodata_end);
+    pr_section("init",    &_pretext_start, &_postinit_end, NO);
+    pr_section("ro data", &_rodata_start,  &_rodata_end, YES);
+
+    pr_section("code",    &_code_start,    &_code_end, NO);
     printk   ("%-8s $%06X-$%06X   %d          <-- relocated from $%08X\n", "rw data", (uint32_t)&_d_start, (uint32_t)&_d_start + (uint32_t)&_data_length, (uint32_t)&_data_length, (uint32_t)&_data_load_start);
-    pr_section("bss",     &_bss_start,     &_bss_end);
+    pr_section("bss",     &_bss_start,     &_bss_end, YES);
 
     if (rtc_present) {
         ds1307_time_t t;
@@ -423,11 +432,11 @@ void setup(void) {
     }
 
     /* Activate any block devices */
-    printk("\nActivating block devices\n");
     bd_init();
 
-    printk("Attempting mounts\n");
+    printk("Mount: ");
     vfs_init();
+    kputchar('\n');
     
     /* Prepare filesystems for use */
     if (experimental) {

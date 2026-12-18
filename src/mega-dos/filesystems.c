@@ -578,7 +578,7 @@ vmp_t *vfs_mount_device(block_device_t *dev) {
     int slot;
 
     if (mp == NULL) {
-        printk("%s: not mounted\n", dev->name);
+        // printk("%s: not mounted\n", dev->name);
         errno = ENODEV;
         return NULL;
     }
@@ -592,7 +592,7 @@ vmp_t *vfs_mount_device(block_device_t *dev) {
     }
 
     mp->index = slot;
-    printk("%s: mounted as %s\n", mp->dev_driver->name, mp->fs_driver->name);
+    printk("%s(%s) ", mp->dev_driver->name, mp->fs_driver->name);
 
     return mp;
 }

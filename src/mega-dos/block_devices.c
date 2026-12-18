@@ -51,8 +51,18 @@ int bd_init(void) {
     create_rom_dev(find_free_device_slot());
     create_cf_devs();
 
+    printk("Block Devices: ");
+    for (int i=0; i<MAX_BLOCK_DEVICES; i++) {
+        block_device_t *bd = &block_devices[i];
+
+        if (bd->active == YES) {
+            printk(" %s ", bd->name);
+        }
+    }
+    kputchar('\n');
+
+
     // Initialise each block device in turn
-    printk("Attempting to initialise all registered block devices\n");
     for (int i=0; i<MAX_BLOCK_DEVICES; i++) {
         block_device_t *bd = &block_devices[i];
 
