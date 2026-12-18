@@ -61,6 +61,7 @@ SOFTWARE.
 #include "micromon.h"
 #include "acrtc.h"
 #include "acrtc_term.h"
+#include "console.h"
 
 /* The screen, in characters, pixels and video memory words */
 #define CELL_W          8
@@ -173,6 +174,29 @@ static int cur_ink = -1, cur_paper = -1;
  */
 static int loaded_glyph = -1;
 static bool_t pattern_set;
+
+/*
+ * Looking back (Shift+Page Up and Page Down on the keyboard). Rows that
+ * scroll off the top of the main screen are kept here, the newest at
+ * history[history_next - 1]. Looking back draws a page of them (and the
+ * top of the screen below them) in video memory away from the screen, and
+ * shows that instead: the screen itself isn't touched, so going back to it
+ * is just showing it again. Any output, or another key, goes back.
+ *
+ * The keys come from the keyboard's interrupt, which can't draw: they're
+ * requests, carried out when the console's waiting for input.
+ */
+#define HISTORY_ROWS    240             // 8 screens: 37.5KB
+#define VIEW_STEP       (TERM_ROWS - 1) // a page, less a row to keep your place
+
+static cell_t history[HISTORY_ROWS][TERM_COLS];
+static int history_next;                // where the next row goes
+static int history_count;               // rows kept, up to HISTORY_ROWS
+static int view_back;                   // rows back being shown, 0: the screen
+static volatile int view_pages;         // requested: pages back (+) or forward (-)
+static volatile bool_t view_return;     // requested: back to the screen
+
+static void view_screen(void);
 
 /* Escape sequences */
 typedef enum { ST_NORMAL, ST_ESC, ST_CSI } parse_state_t;
@@ -420,6 +444,15 @@ static void blank_cells(int row, int from, int to) {
 
 /* Move the whole screen up a row */
 static void scroll_up(void) {
+    // The top row's kept to look back at (not a program's alternate screen's)
+    if (!alternate) {
+        memcpy(history[history_next], cells[0], sizeof(cells[0]));
+        history_next = (history_next + 1) % HISTORY_ROWS;
+        if (history_count < HISTORY_ROWS) {
+            history_count++;
+        }
+    }
+
     memmove(&cells[0], &cells[1], sizeof(cells[0]) * (TERM_ROWS - 1));
     blank_cells(TERM_ROWS - 1, 0, TERM_COLS);
 
@@ -927,6 +960,9 @@ void acrtc_term_start(void) {
     cursor_drawn = NO;
     forget_card_state();
     base = 0;
+    view_back = 0;
+    view_pages = 0;
+    view_return = NO;
 
     TERM_REG_WRITE(AR_FIFO, 0);         // the address register on the FIFO
     set_origin(base);
@@ -956,6 +992,7 @@ void acrtc_term_set_colours(uint8_t new_fg, uint8_t new_bg) {
     }
 
     busy = YES;
+    view_screen();
     hide_cursor();
     fg = default_fg;
     bg = default_bg;
@@ -975,12 +1012,124 @@ void acrtc_term_get_colours(uint8_t *f, uint8_t *b) {
     *b = default_bg;
 }
 
+/* ------------------------------------------------------------------ */
+/* Looking back                                                        */
+/* ------------------------------------------------------------------ */
+
+/* Back to showing the screen */
+static void view_screen(void) {
+    if (view_back != 0) {
+        view_back = 0;
+        set_start_address(base);
+    }
+}
+
+/*
+ * Show the page view_back rows up from the screen: drawn in video memory
+ * clear of the screen and of the row below it (where the next scroll
+ * draws), either above the screen or below it
+ */
+static void view_draw(void) {
+    static cell_t screen_cells[TERM_ROWS][TERM_COLS];
+    const uint32_t screen_base = base;
+
+    memcpy(screen_cells, cells, sizeof(cells));
+    for (int row = 0; row < TERM_ROWS; row++) {
+        const int back = view_back - row;      // rows above the screen's top, if > 0
+
+        if (back > 0) {
+            memcpy(cells[row], history[(history_next - back + HISTORY_ROWS) % HISTORY_ROWS],
+                   sizeof(cells[0]));
+        }
+        else {
+            memcpy(cells[row], screen_cells[-back], sizeof(cells[0]));
+        }
+    }
+
+    base = (screen_base >= SCREEN_WORDS) ? 0 : screen_base + SCREEN_WORDS + ROW_WORDS;
+    set_origin(base);
+    // Row by row over what's there, without clearing it first: paging
+    // again redraws the page that's showing, and a clear would flash
+    for (int row = 0; row < TERM_ROWS; row++) {
+        redraw_row(row, 0);
+    }
+    if (wait_status(ACRTC_SR_WFE | ACRTC_SR_CED)) {
+        set_start_address(base);
+    }
+
+    memcpy(cells, screen_cells, sizeof(cells));
+    base = screen_base;
+    set_origin(base);
+
+    if (!active) {
+        set_start_address(base);        // (it failed: the screen, as it was)
+    }
+}
+
+/*
+ * Shift+Page Up (pages 1) or Page Down (-1), from the keyboard's
+ * interrupt: NO if there's nothing to look back at (the screen isn't in
+ * use, or a program has its alternate screen), so the key goes to the
+ * program as usual
+ */
+bool_t acrtc_term_look_back(int pages) {
+    if (!active || alternate || (console_out != CON_SCREEN)) {
+        return NO;
+    }
+    view_return = NO;
+    view_pages += pages;
+    return YES;
+}
+
+/* Another key (from the keyboard's interrupt): back to the screen */
+void acrtc_term_look_back_end(void) {
+    view_pages = 0;
+    view_return = YES;
+}
+
+/* Carry out what the keys asked for (not busy) */
+static void look_back(void) {
+    lock_state_t sr;
+    int pages;
+    bool_t to_screen;
+    int back;
+
+    LOCK(sr);
+    pages = view_pages;
+    to_screen = view_return;
+    view_pages = 0;
+    view_return = NO;
+    UNLOCK(sr);
+
+    if (alternate || to_screen) {
+        view_screen();
+        return;
+    }
+    if (pages == 0) {
+        return;
+    }
+
+    back = clamp(view_back + (pages * VIEW_STEP), 0, history_count);
+    if (back == view_back) {
+        return;
+    }
+    if (back == 0) {
+        view_screen();
+        return;
+    }
+    view_back = back;
+    view_draw();
+}
+
 /* A character written to the console */
 void acrtc_term_putc(int ch) {
     if (!active || busy) {
         return;
     }
     busy = YES;
+    view_pages = 0;             // output: the screen, not what's gone before
+    view_return = NO;
+    view_screen();
     hide_cursor();
     output((uint8_t)ch);
     busy = NO;
@@ -1127,9 +1276,17 @@ bool_t acrtc_term_speed_test(long ms[ACRTC_SPEED_WAYS], int *chars) {
     return YES;
 }
 
-/* The console is waiting for input: show the cursor */
+/* The console is waiting for input: look back, if asked, and show the cursor */
 void acrtc_term_idle(void) {
-    if (!active || busy || cursor_drawn || !cursor_enabled) {
+    if (!active || busy) {
+        return;
+    }
+    if ((view_pages != 0) || view_return) {
+        busy = YES;
+        look_back();
+        busy = NO;
+    }
+    if (cursor_drawn || !cursor_enabled) {
         return;
     }
     busy = YES;

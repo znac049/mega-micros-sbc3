@@ -46,6 +46,9 @@ SOFTWARE.
  * End as $49, $51 and $4F, and Pause/Break as $46 (the PC's code for Break;
  * KEMOJO's older firmware sends nothing for it). Menu sends nothing useful.
  *
+ * Shift+Page Up and Shift+Page Down page back and forward through what's
+ * scrolled off the screen (acrtc_term.c), when the screen's in use.
+ *
  * A program can have the keys as presses and releases instead of typing
  * (BIOS_KEYS, keys.h): then every key going down or up is queued as an
  * event for it, and nothing is typed, until it turns them off or ends.
@@ -63,6 +66,7 @@ SOFTWARE.
 #include "console.h"
 #include "ikbd.h"
 #include "duart.h"
+#include "acrtc_term.h"
 
 #define IKBD_BAUD       9600    // the SBC-3's ATmega328 (a real IKBD: 7812.5)
 #define IKBD_PROBE_MS   400     // how long to wait for the answer to a reset
@@ -356,6 +360,17 @@ static void ikbd_key(uint8_t code) {
         case SC_CTRL:   ctrl = YES; return;
         case SC_ALT:    alt = YES; return;
         case SC_CAPS:   caps = !caps; return;
+        default:        break;
+    }
+
+    // Shift+Page Up/Down look back over the screen's output; any other key stops
+    if (shifted && ((code == SC_PGUP) || (code == SC_PGDN)) &&
+        acrtc_term_look_back((code == SC_PGUP) ? 1 : -1)) {
+        return;
+    }
+    acrtc_term_look_back_end();
+
+    switch (code) {
 
         case SC_UP:     put_str("\033[A"); return;
         case SC_DOWN:   put_str("\033[B"); return;

@@ -555,10 +555,16 @@ int duart_getc(uint8_t port) {
     /*
      * Waiting for the console's input - at the prompt, or a program
      * reading its stdin (opened on this port): show the screen's cursor,
-     * if the console's output is the screen
+     * if the console's output is the screen, and keep the screen looking
+     * back as Shift+Page Up/Down ask (they type nothing) while it waits
      */
-    if ((port == console_in) && (duart_avail(port) == 0)) {
-        console_idle();
+    if (port == console_in) {
+        while (duart_avail(port) == 0) {
+            console_idle();
+            if (break_waiting() == YES) {
+                return -1;
+            }
+        }
     }
 
     return buffered_rx_char(channels[port]);

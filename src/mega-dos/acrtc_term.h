@@ -40,6 +40,8 @@ void acrtc_term_stop(void);
 bool_t acrtc_term_active(void);
 void acrtc_term_putc(int ch);
 void acrtc_term_idle(void);
+bool_t acrtc_term_look_back(int pages);         // Shift+PgUp/PgDn (from an interrupt)
+void acrtc_term_look_back_end(void);            // another key (from an interrupt)
 void acrtc_term_program_ended(pid_t pid);
 void acrtc_term_set_colours(uint8_t fg, uint8_t bg);
 void acrtc_term_get_colours(uint8_t *fg, uint8_t *bg);
