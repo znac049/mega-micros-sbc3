@@ -40,7 +40,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 190;
+static int MAGIC_BUILD_NUMBER = 199;
 
 
 uint32_t ram_low_size;
@@ -64,12 +64,12 @@ char program_name[PATH_MAX];
 static char *jumper_txt[6] = {"TxA_EN", "TxB_EN", "XR_EN", "EMU_Boot", "Experimental", "ACRTC_MODE"};
 
 static void pr_section(const char *name, void *start, void *end, int newline) {
-    printk(" %-8s $%06X-$%06X  %8d", name, start, end, (uint32_t)end - (uint32_t)start - 1);
+    printk(" %-8s $%06X-$%06X  %-7d", name, start, end, (uint32_t)end - (uint32_t)start - 1);
     if (newline != NO) {
-        kputchar('\n');
+        printk("\n");
     }
     else {
-        printk("   |   ");
+        printk(" | ");
     }
 }
 
@@ -163,10 +163,10 @@ static void pr_banner(void) {
     
     // RAM
     if (ram_high_size != 0) {
-        snprintf(tmp_str, sizeof(tmp_str), " %dMB RAM detected (Bank 0)", (ram_low_size)/ONE_MEG);
+        snprintf(tmp_str, sizeof(tmp_str), "%dMB RAM detected (Bank 0)", (ram_low_size)/ONE_MEG);
     }
     else {
-        snprintf(tmp_str, sizeof(tmp_str), " %dMB RAM detected", (ram_low_size)/ONE_MEG);
+        snprintf(tmp_str, sizeof(tmp_str), "%dMB RAM detected", (ram_low_size)/ONE_MEG);
     }
 
     pr_info(tmp_str, RAM_LOW_BASE, RAM_LOW_BASE + ram_low_size-1, NO);
@@ -231,7 +231,9 @@ static void pr_banner(void) {
     pr_section("ro data", &_rodata_start,  &_rodata_end, YES);
 
     pr_section("code",    &_code_start,    &_code_end, NO);
-    printk   ("%-8s $%06X-$%06X   %d          <-- relocated from $%08X\n", "rw data", (uint32_t)&_d_start, (uint32_t)&_d_start + (uint32_t)&_data_length, (uint32_t)&_data_length, (uint32_t)&_data_load_start);
+    pr_section("rw data", &_d_start,       &_data_length, YES);
+    // printk   ("%-8s $%06X-$%06X   %d          <-- relocated from $%08X\n", "rw data", (uint32_t)&_d_start, (uint32_t)&_d_start + (uint32_t)&_data_length, (uint32_t)&_data_length, (uint32_t)&_data_load_start);
+
     pr_section("bss",     &_bss_start,     &_bss_end, YES);
 
     if (rtc_present) {
@@ -436,7 +438,7 @@ void setup(void) {
 
     printk("Mount: ");
     vfs_init();
-    kputchar('\n');
+    printk("\n");;
     
     /* Prepare filesystems for use */
     if (experimental) {

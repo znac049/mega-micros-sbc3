@@ -123,7 +123,7 @@ static int probe_cf_card(int drive_num) {
     if (cf_drive_ready(drive_num) == YES) {
         int table_type;
 
-        printk("CF #%d ", drive_num);
+        // printk("CF%d ", drive_num);
 
         // Is it a raw disk or does it have partitions
         if ((table_type = has_partition_table(drive_num)) >= YES) {
@@ -132,7 +132,7 @@ static int probe_cf_card(int drive_num) {
                 return NOT_OK;
             };
 
-            printk("(%d parts: ", dk_info.num_partitions);
+            // printk("(%d parts: ", dk_info.num_partitions);
             for (int i=0; i<dk_info.num_partitions; i++) {
                 block_device_t *dev = new_dev(drive_num);
 
@@ -145,9 +145,9 @@ static int probe_cf_card(int drive_num) {
                 dev->private.data.cf.num_sectors = dk_info.partitions[i].num_sectors;
 
                 snprintf(dev->name, sizeof(dev->name), "cf%d%c", drive_num, 'a'+i);
-                printk("%s ", dev->name);
+                // printk("%s ", dev->name);
             }
-            printk("  ");
+            // printk(") ");
         }
         else {
             block_device_t *dev = new_dev(drive_num);
@@ -157,10 +157,10 @@ static int probe_cf_card(int drive_num) {
             }
 
             snprintf(dev->name, sizeof(dev->name), "cf%d", drive_num);
-            printk("(%s) ", dev->name);
+            // printk("(%s) ", dev->name);
         }
 
-        kputchar(' ');
+        // printk("\n");
     }
 
     return OK;

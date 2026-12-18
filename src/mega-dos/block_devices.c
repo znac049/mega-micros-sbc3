@@ -59,7 +59,7 @@ int bd_init(void) {
             printk(" %s ", bd->name);
         }
     }
-    kputchar('\n');
+    printk("\n");
 
 
     // Initialise each block device in turn

@@ -81,7 +81,7 @@ static int rom_dev_init(block_device_t *dev) {
     dev->private.data.rom.num_blocks = (ROM_END - (uint32_t)rom_disk_base) / BLOCK_DEVICE_BLOCK_SIZE; 
     // dev->num_sub_devices = 1;
 
-    printk("ROM disk @ $%08X, # blocks=%d, read-only\n", dev->private.data.rom.base, dev->private.data.rom.num_blocks);
+    // printk("ROM disk @ $%08X, # blocks=%d, read-only\n", dev->private.data.rom.base, dev->private.data.rom.num_blocks);
 
     return OK;
 }

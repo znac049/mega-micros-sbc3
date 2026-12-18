@@ -104,11 +104,11 @@ int has_partition_table(uint8_t drive_num) {
     int mbr = has_mbr_sig(drive_num);
 
     if ((gpt == YES) && (mbr == YES)) {
-        printk("MBR and GPT found\n");
+        // printk("MBR and GPT found\n");
         return YES;
     }
     else if (mbr == YES) {
-        printk("MBR found\n");
+        // printk("MBR found\n");
         return YES;
     }
     
