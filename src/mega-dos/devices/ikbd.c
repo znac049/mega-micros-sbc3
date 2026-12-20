@@ -333,7 +333,8 @@ static void ikbd_key(uint8_t code) {
     uint8_t c;
 
     if (events_on) {
-        // The modifiers' state (for the events' mods), and a break still stops it
+        // The modifiers' state (for the events' mods); a break still stops it, and
+        // Ctrl-Alt-Delete still starts again
         switch (code) {
             case SC_LSHIFT: shift_l = YES; break;
             case SC_RSHIFT: shift_r = YES; break;
@@ -344,7 +345,7 @@ static void ikbd_key(uint8_t code) {
                 break;
             case SC_DELETE:
                 if (ctrl && alt) {
-                    break_received();
+                    cpu_reboot();
                 }
                 break;
             default:
@@ -392,11 +393,9 @@ static void ikbd_key(uint8_t code) {
             return;
 
         case SC_DELETE:
-            // Ctrl-Alt-Delete: a break, if the keyboard is the console
+            // Ctrl-Alt-Delete: start again, whatever's running
             if (ctrl && alt) {
-                if (console_in == CON_SER2) {
-                    break_received();
-                }
+                cpu_reboot();
             }
             else {
                 put_str("\033[3~");

@@ -72,7 +72,8 @@ void handle_keyboard_command(int argc, char *argv[]) {
         printk("  on          treat SER2 as the keyboard controller, without asking\n");
         printk("  off         treat SER2 as a plain serial port\n");
         printk("  uk | us     the keyboard's layout\n");
-        printk("Pause/Break, or Ctrl-Alt-Delete, on the keyboard is a break, when it's the console's input.\n");
+        printk("Pause/Break on the keyboard is a break, when it's the console's input.\n");
+        printk("Ctrl-Alt-Delete starts the board again (a reset).\n");
     }
     else if (is_command(cmd, "probe", 2, ANY) == YES) {
         if (ikbd_probe() == NO) {

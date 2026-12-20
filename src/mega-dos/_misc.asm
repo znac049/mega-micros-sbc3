@@ -118,6 +118,29 @@ illegal_inst:
                 rte
 
 
+; void cpu_reboot(void)
+;
+; Start again from the ROM (Ctrl-Alt-Delete), as near a power-on as
+; software gets: interrupts off; caches, MMU and transparent translation
+; off, as at reset; VBR back to 0; then RESET, which pulses the board's
+; reset line (the DUART, PI/T and the rest, but not the CPU itself), and
+; the ROM's reset entry, as from its vector. Needs a 68030 (PMOVE).
+;
+cpu_reboot::
+                move.w  #$2700,sr               ; Supervisor, no interrupts
+                move.l  #$0808,d0               ; Clear the caches...
+                movec   d0,cacr
+                moveq   #0,d0                   ; ...and turn them off
+                movec   d0,cacr
+                clr.l   -(sp)
+                pmove   (sp),tc                 ; MMU off
+                pmove   (sp),tt0
+                pmove   (sp),tt1
+                pflusha
+                movec   d0,vbr
+                reset
+                jmp     _start
+
 ; The MMU (mmu.c)
 ;
 ; void mmu_set_crp(const uint32_t crp[2]): the CPU root pointer
