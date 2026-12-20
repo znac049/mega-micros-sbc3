@@ -48,10 +48,9 @@ static const char *TAG = "pppr";
 #define PPP_PEER_ADDR   "10.42.0.2"
 #define PPP_FALLBACK_DNS "1.1.1.1"
 
-/* Status display (optional): SH1107 on I2C. IO32/IO33 are the header pins
- * marked CFG and 485_EN; neither is used for anything else here. */
-#define OLED_SDA_GPIO   33
-#define OLED_SCL_GPIO   32
+/* Status display (optional): SH1107 on I2C. */
+#define OLED_SDA_GPIO   4
+#define OLED_SCL_GPIO   14
 
 /* WT32-ETH01 Ethernet wiring */
 #define ETH_PHY_ADDR    1
