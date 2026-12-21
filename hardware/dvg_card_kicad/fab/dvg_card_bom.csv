@@ -1,0 +1,51 @@
+References,Qty,Value,Footprint,Notes
+"C1, C2, C3, C4, C5, C6, C7, C8, C9, C11, C12, C13, C15, C16, C17, C18, C19, C20, C21, C22, C23, C32, C33, C34, C42, C43, C44, C50, C51, C52, C53, C54, C55",33,100nF,C_0805_2012Metric,
+C10,1,47uF,CP_Radial_D6.3mm_P2.50mm,
+C14,1,10uF,CP_Radial_D6.3mm_P2.50mm,
+"C30, C40",2,10pF,C_0805_2012Metric,
+"C31, C41",2,22pF,C_0805_2012Metric,
+"C60, C61, C62",3,10uF,C_1206_3216Metric,
+"C63, C64",2,22uF,CP_Radial_D6.3mm_P2.50mm,
+"FB1, FB2, FB3",3,600R,L_0805_2012Metric,
+J1,1,DIN41612 96-way,DIN41612_C_3x32_Male_Horizontal_THT,"right-angle male, type C, 3 rows x 32"
+J2,1,JTAG (USB-Blaster),PinHeader_2x05_P2.54mm_Vertical,
+J4,1,XY monitor,PinHeader_1x06_P2.54mm_Horizontal,
+J5,1,X scope,BNC_Amphenol_031-6575_Horizontal,
+J6,1,Y scope,BNC_Amphenol_031-6575_Horizontal,
+J7,1,Z scope,BNC_Amphenol_031-6575_Horizontal,
+JP1,1,IRQ level,PinHeader_2x07_P2.54mm_Vertical,
+JP2,1,Z polarity,PinHeader_1x03_P2.54mm_Vertical,
+JP3,1,Scope Z source,PinHeader_2x03_P2.54mm_Vertical,
+R1,1,33R,R_0805_2012Metric,
+"R2, R3, R4, R16, R26",5,1k,R_0805_2012Metric,
+"R10, R20",2,20k 0.1%,R_0805_2012Metric,
+"R11, R21",2,10k 0.1%,R_0805_2012Metric,
+"R12, R22",2,1M,R_0805_2012Metric,
+R13,1,18k,R_0805_2012Metric,
+"R14, R24, R57, R58",4,100R,R_0805_2012Metric,
+"R15, R25",2,9.1k,R_0805_2012Metric,
+R23,1,13k,R_0805_2012Metric,
+"R50, R55, R56",3,10k,R_0805_2012Metric,
+R51,1,20k,R_0805_2012Metric,
+R52,1,39k,R_0805_2012Metric,
+R53,1,82k,R_0805_2012Metric,
+R54,1,2.2k,R_0805_2012Metric,
+R59,1,1.5k,R_0805_2012Metric,
+R70,1,0R,R_0805_2012Metric,
+RN1,1,10k,R_Array_SIP9,
+RV1,1,5k GAIN X,Potentiometer_Bourns_3296W_Vertical,
+RV2,1,10k OFFSET X,Potentiometer_Bourns_3296W_Vertical,
+RV3,1,5k GAIN Y,Potentiometer_Bourns_3296W_Vertical,
+RV4,1,10k OFFSET Y,Potentiometer_Bourns_3296W_Vertical,
+RV5,1,5k Z LEVEL,Potentiometer_Bourns_3296W_Vertical,
+SW1,1,BASE A23-A16,SW_DIP_SPSTx08_Slide_9.78x22.5mm_W7.62mm_P2.54mm,
+U1,1,74HCT688,DIP-20_W7.62mm_Socket, + socket
+U2,1,CPLD_A,PLCC-84_THT-Socket, + socket
+U3,1,IDT7025S25J,PLCC-84_THT-Socket,"any IDT7025 grade, J (PLCC-84) package; e.g. IDT7025S35J / L55J + socket"
+U4,1,CPLD_B,PLCC-84_THT-Socket, + socket
+"U5, U6",2,DAC7821,TSSOP-20_4.4x6.5mm_P0.65mm,"TI, TSSOP-20"
+"U7, U8, U9, U12",4,OPA2134,DIP-8_W7.62mm_Socket,or TL072 (same pinout) + socket
+U10,1,74LVC1G04,SOT-23-5,
+U11,1,LM4040-10.0,SOT-23,
+U13,1,IH0515D,Converter_DCDC_XP_POWER-IHxxxxD_THT,"XP Power, 5 V in, +/-15 V out, 2 W"
+X1,1,12.096MHz,Oscillator_DIP-8,5 V DIP-8 can oscillator
