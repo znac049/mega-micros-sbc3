@@ -41,7 +41,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 203;
+static int MAGIC_BUILD_NUMBER = 205;
 
 
 uint32_t ram_low_size;
@@ -147,7 +147,7 @@ static void pr_jumpers(uint8_t jumpers) {
  * counts down are thrown away. The line's erased after, so the boot's
  * output carries on where it was.
  */
-#define PAUSE_SECONDS   4
+#define PAUSE_SECONDS   3
 
 static void boot_pause(void) {
     uint32_t start;
@@ -175,10 +175,15 @@ static void boot_pause(void) {
         }
 
         console_idle();                 // (the screen's cursor)
-        if ((console_avail() > 0) && (console_getc() == ' ')) {
-            printk("\r\033[KPress ANY key to continue ");
-            (void)console_getc();       // (a break, too)
-            break;
+        if (console_avail() > 0)  {
+            if (console_getc() == ' ') {
+                printk("\r\033[KPress ANY key to continue ");
+                (void)console_getc();       // (a break, too)
+                break;
+            }
+            else {
+                break;
+            }
         }
     }
 
