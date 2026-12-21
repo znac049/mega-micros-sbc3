@@ -170,15 +170,17 @@ static void boot_pause(void) {
             break;
         }
         if (left != shown) {
-            printk("\rPress SPACE to pause boot... %d ", left);
+            printk("\rPress Spacebar to pause boot... %d ", left);
             shown = left;
         }
 
         console_idle();                 // (the screen's cursor)
         if (console_avail() > 0)  {
             if (console_getc() == ' ') {
-                printk("\r\033[KPress ANY key to continue ");
-                (void)console_getc();       // (a break, too)
+                printk("\r\033[KPress Spacebar to continue ");
+                while (console_getc() != ' ') {
+                    ;
+                }
                 break;
             }
             else {
