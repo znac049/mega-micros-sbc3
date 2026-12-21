@@ -37,7 +37,7 @@ static const char *TAG = "pppr";
 #define PPP_UART        UART_NUM_2
 #define PPP_TX_GPIO     17          /* header pin "TXD" -> 68k RxD */
 #define PPP_RX_GPIO     5           /* header pin "RXD" <- 68k TxD (3.3V only!) */
-#define PPP_BAUD        230400
+#define PPP_BAUD        115200
 
 /* Hardware handshake from the SBC3 (carrier board v1.1, header J6).
  * The SBC3's /RTSB arrives on J6 pin 2 ("CTS") and is buffered by U2C onto
