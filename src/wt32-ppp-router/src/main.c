@@ -77,10 +77,6 @@ static EventGroupHandle_t ev;
  * Line 1  Ethernet state  Line 5  our PPP address
  * Line 2  Ethernet IP/nn  Line 6  peer's address
  * Line 3  SBC3 UART speed Line 7  DNS given to the peer
- *
- * Once anything has moved on the UART, line 3 shows the byte counts each
- * way instead, and the SBC3's handshake (CTS: "go", or "hold" when it has
- * asked us to stop sending), for seeing which way a link isn't working.
  */
 enum { L_TITLE, L_ETH, L_ETH_IP, L_UART, L_PPP, L_PPP_ME, L_PPP_PEER, L_PPP_DNS };
 
@@ -108,36 +104,11 @@ static void show_ppp_addresses(const char *me, const char *peer)
     oled_status_line(L_PPP_PEER, "peer %s", peer);
 }
 
-/* Bytes each way on the UART, for the display */
-static volatile uint32_t uart_rx_bytes, uart_tx_bytes;
-
 /* lwIP -> UART */
 static u32_t ppp_output_cb(ppp_pcb *pcb, const void *data, u32_t len, void *ctx)
 {
     int n = uart_write_bytes(PPP_UART, data, len);
-    if (n > 0) uart_tx_bytes += n;
     return n < 0 ? 0 : (u32_t)n;
-}
-
-/* Line 3: "r<received> t<sent> go|hold", about once a second, while they
- * change. (The counts wrap at 100000 to fit the 16 characters.) */
-static void show_uart_counts(void)
-{
-    static uint32_t last_rx, last_tx;
-    static int last_cts = -1;
-    int cts = 1;
-
-#if PPP_USE_CTS
-    cts = gpio_get_level(PPP_CTS_GPIO) == 0;    /* /RTSB low = go */
-#endif
-    if (uart_rx_bytes == last_rx && uart_tx_bytes == last_tx && cts == last_cts)
-        return;
-    if (uart_rx_bytes == 0 && uart_tx_bytes == 0 && cts) return;
-    last_rx = uart_rx_bytes;
-    last_tx = uart_tx_bytes;
-    last_cts = cts;
-    oled_status_line(L_UART, "r%lu t%lu %s", (unsigned long)(last_rx % 100000),
-                     (unsigned long)(last_tx % 100000), cts ? "go" : "hold");
 }
 
 /* Runs in the lwIP tcpip thread. */
@@ -188,17 +159,10 @@ static void ppp_status_cb(ppp_pcb *pcb, int err, void *ctx)
 static void uart_rx_task(void *arg)
 {
     static uint8_t buf[512];
-    TickType_t shown = xTaskGetTickCount();
-
     for (;;) {
         int n = uart_read_bytes(PPP_UART, buf, sizeof(buf), pdMS_TO_TICKS(10));
         if (n > 0) {
-            uart_rx_bytes += n;
             pppos_input_tcpip(ppp, buf, n);
-        }
-        if (xTaskGetTickCount() - shown >= pdMS_TO_TICKS(1000)) {
-            shown = xTaskGetTickCount();
-            show_uart_counts();
         }
     }
 }
