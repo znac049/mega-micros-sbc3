@@ -58,10 +58,9 @@ static const char *TAG = "nbridge";
 #define ACK_TIMEOUT_MS      3000    /* host may be writing to CF meanwhile */
 #define MAX_TRIES           10
 
-/* Status display (optional): SH1107 on I2C. IO32/IO33 are the header pins
- * marked CFG and 485_EN; neither is used for anything else here. */
-#define OLED_SDA_GPIO   33
-#define OLED_SCL_GPIO   32
+/* Status display (optional): SH1107 on I2C. */
+#define OLED_SDA_GPIO   4
+#define OLED_SCL_GPIO   14
 
 /* WT32-ETH01 Ethernet wiring */
 #define ETH_PHY_ADDR    1

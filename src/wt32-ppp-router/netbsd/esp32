@@ -2,13 +2,15 @@
 #
 # Change the device to whichever serial port the WT32-ETH01 is on.
 /dev/tty01
-115200
+230400
 
 # Direct wire, no modem: ignore DCD and don't hang up on it.
 local
 
-# Use crtscts only if you wired RTS/CTS and set PPP_USE_RTSCTS=1 in the firmware.
-nocrtscts
+# Hardware flow control via carrier board J6: the SBC3 drops /RTSB (OP1) when it
+# can't take more data and the ESP32 pauses. The SBC3's own CTS input (IP1) is
+# held asserted by the "TxB EN" jumper on JB2, so keep that jumper fitted.
+crtscts
 
 # The ESP32 is a trusted direct link and doesn't authenticate.
 noauth

@@ -10,6 +10,7 @@
  *
  * Target: ESP-IDF v5.3 - v5.5.
  */
+#include <stdio.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -35,13 +36,15 @@ static const char *TAG = "pppr";
 #define PPP_UART        UART_NUM_2
 #define PPP_TX_GPIO     17          /* header pin "TXD" -> 68k RxD */
 #define PPP_RX_GPIO     5           /* header pin "RXD" <- 68k TxD (3.3V only!) */
-#define PPP_BAUD        115200
+#define PPP_BAUD        230400
 
-/* Hardware flow control. Strongly recommended at 115200 into a 68681.
- * Set to 1 and wire RTS/CTS, then use "crtscts" in pppd. */
-#define PPP_USE_RTSCTS  0
-#define PPP_RTS_GPIO    14          /* ESP RTS out -> 68k CTS in */
-#define PPP_CTS_GPIO    15          /* ESP CTS in  <- 68k RTS out (3.3V only!) */
+/* Hardware handshake from the SBC3 (carrier board v1.1, header J6).
+ * The SBC3's /RTSB arrives on J6 pin 2 ("CTS") and is buffered by U2C onto
+ * IO36, used here as UART2's CTS input: when the SBC3 negates /RTSB the ESP32
+ * stops sending. The SBC3 header has no handshake line in the other
+ * direction, so there is no RTS output. */
+#define PPP_USE_CTS     1
+#define PPP_CTS_GPIO    36          /* input-only pin, driven by U2C */
 
 /* Point-to-point addresses: pick a subnet not used on your LAN. */
 #define PPP_LOCAL_ADDR  "10.42.0.1"
@@ -71,10 +74,28 @@ static EventGroupHandle_t ev;
 /*
  * Line 0  title           Line 4  PPP state
  * Line 1  Ethernet state  Line 5  our PPP address
- * Line 2  Ethernet IP     Line 6  peer's address
- * Line 3                  Line 7  DNS given to the peer
+ * Line 2  Ethernet IP/nn  Line 6  peer's address
+ * Line 3  SBC3 UART speed Line 7  DNS given to the peer
  */
-enum { L_TITLE, L_ETH, L_ETH_IP, L_PPP = 4, L_PPP_ME, L_PPP_PEER, L_PPP_DNS };
+enum { L_TITLE, L_ETH, L_ETH_IP, L_UART, L_PPP, L_PPP_ME, L_PPP_PEER, L_PPP_DNS };
+
+/* Ethernet address as a.b.c.d/nn. The display is 16 characters wide, so for
+ * long addresses (e.g. 192.168.100.200/24) the /nn moves to the end of the
+ * Ethernet state line instead of being cut off. */
+static void show_eth_address(const esp_netif_ip_info_t *ip)
+{
+    char addr[24];
+    int prefix = __builtin_popcount(ip->netmask.addr);   /* 255.255.255.0 -> 24 */
+
+    snprintf(addr, sizeof(addr), IPSTR "/%d", IP2STR(&ip->ip), prefix);
+    if (strlen(addr) <= OLED_COLUMNS) {
+        oled_status_line(L_ETH, "Ethernet up");
+        oled_status_line(L_ETH_IP, "%s", addr);
+    } else {
+        oled_status_line(L_ETH, "Ethernet up  /%d", prefix);
+        oled_status_line(L_ETH_IP, IPSTR, IP2STR(&ip->ip));
+    }
+}
 
 static void show_ppp_addresses(const char *me, const char *peer)
 {
@@ -97,7 +118,7 @@ static void ppp_status_cb(ppp_pcb *pcb, int err, void *ctx)
     if (err == PPPERR_NONE) {
         ESP_LOGI(TAG, "PPP up: local %s", ip4addr_ntoa(netif_ip4_addr(nif)));
         ESP_LOGI(TAG, "        peer  %s", ip4addr_ntoa(netif_ip4_gw(nif)));
-        oled_status_line(L_PPP, "PPP up  %d", PPP_BAUD);
+        oled_status_line(L_PPP, "PPP up");
         {
             char me[16];
             /* ip4addr_ntoa uses one static buffer, so copy the first */
@@ -133,9 +154,8 @@ static void uart_init(void)
         .data_bits = UART_DATA_8_BITS,
         .parity = UART_PARITY_DISABLE,
         .stop_bits = UART_STOP_BITS_1,
-#if PPP_USE_RTSCTS
-        .flow_ctrl = UART_HW_FLOWCTRL_CTS_RTS,
-        .rx_flow_ctrl_thresh = 100,
+#if PPP_USE_CTS
+        .flow_ctrl = UART_HW_FLOWCTRL_CTS,
 #else
         .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
 #endif
@@ -143,9 +163,9 @@ static void uart_init(void)
     };
     ESP_ERROR_CHECK(uart_driver_install(PPP_UART, 4096, 4096, 0, NULL, 0));
     ESP_ERROR_CHECK(uart_param_config(PPP_UART, &cfg));
-#if PPP_USE_RTSCTS
+#if PPP_USE_CTS
     ESP_ERROR_CHECK(uart_set_pin(PPP_UART, PPP_TX_GPIO, PPP_RX_GPIO,
-                                 PPP_RTS_GPIO, PPP_CTS_GPIO));
+                                 UART_PIN_NO_CHANGE, PPP_CTS_GPIO));
 #else
     ESP_ERROR_CHECK(uart_set_pin(PPP_UART, PPP_TX_GPIO, PPP_RX_GPIO,
                                  UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
@@ -165,9 +185,9 @@ static void eth_event_handler(void *arg, esp_event_base_t base, int32_t id, void
     }
     if (base == IP_EVENT && id == IP_EVENT_ETH_GOT_IP) {
         ip_event_got_ip_t *e = data;
-        ESP_LOGI(TAG, "Ethernet IP " IPSTR, IP2STR(&e->ip_info.ip));
-        oled_status_line(L_ETH, "Ethernet up");
-        oled_status_line(L_ETH_IP, IPSTR, IP2STR(&e->ip_info.ip));
+        ESP_LOGI(TAG, "Ethernet IP " IPSTR "/%d", IP2STR(&e->ip_info.ip),
+                 __builtin_popcount(e->ip_info.netmask.addr));
+        show_eth_address(&e->ip_info);
     }
     if (base == IP_EVENT && id == IP_EVENT_ETH_LOST_IP) {
         oled_status_line(L_ETH, "Lost DHCP lease");
@@ -248,6 +268,7 @@ void app_main(void)
         oled_status_line(L_TITLE, "PPP router");
         oled_status_inverse(L_TITLE, true);
         oled_status_line(L_ETH, "Ethernet down");
+        oled_status_line(L_UART, "SBC3 %d baud", PPP_BAUD);
     }
 
     eth_init();
