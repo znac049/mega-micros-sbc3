@@ -24,6 +24,7 @@
 
 #include "lwip/ip4_addr.h"
 #include "lwip/lwip_napt.h"
+#include "lwip/prot/ip.h"          /* IP_PROTO_UDP */
 #include "netif/ppp/pppapi.h"
 #include "netif/ppp/pppos.h"
 
@@ -156,9 +157,28 @@ static void ppp_status_cb(ppp_pcb *pcb, int err, void *ctx)
         }
         /* NAT everything that arrives on the PPP interface. */
         ip_napt_enable(netif_ip4_addr(nif)->addr, 1);
+
+        /* NAPT won't start a mapping for UDP from a port below 1024: it
+         * takes that for a server's reply and answers "port unreachable".
+         * A name server on the peer (Minix's nonamed) asks its upstream
+         * servers from port 53, so map our Ethernet address's port 53 to
+         * the peer's, both ways.
+         */
+        {
+            esp_netif_ip_info_t eth;
+
+            if (esp_netif_get_ip_info(eth_netif, &eth) == ESP_OK && eth.ip.addr != 0 &&
+                ip_portmap_add(IP_PROTO_UDP, eth.ip.addr, 53,
+                               netif_ip4_gw(nif)->addr, 53)) {
+                ESP_LOGI(TAG, "UDP port 53 mapped to the peer");
+            } else {
+                ESP_LOGW(TAG, "couldn't map UDP port 53 to the peer");
+            }
+        }
         return;
     }
 
+    ip_portmap_remove(IP_PROTO_UDP, 53);
     ESP_LOGW(TAG, "PPP down (err %d), will listen again", err);
     oled_status_line(L_PPP, "PPP down");
     xEventGroupSetBits(ev, EV_PPP_DOWN);
@@ -286,6 +306,13 @@ static void ppp_configure(void)
     }
     ppp_set_ipcp_dnsaddr(ppp, 0, &a);
     oled_status_line(L_PPP_DNS, "dns  %s", ip4addr_ntoa(&a));
+
+    /* And the second, if DHCP gave one. */
+    if (esp_netif_get_dns_info(eth_netif, ESP_NETIF_DNS_BACKUP, &dns) == ESP_OK &&
+        dns.ip.u_addr.ip4.addr != 0) {
+        a.addr = dns.ip.u_addr.ip4.addr;
+        ppp_set_ipcp_dnsaddr(ppp, 1, &a);
+    }
 
 #if PPP_AUTH_SUPPORT
     ppp_set_auth(ppp, PPPAUTHTYPE_NONE, NULL, NULL);
