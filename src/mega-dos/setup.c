@@ -29,6 +29,7 @@ SOFTWARE.
 #include <unistd.h>
 #include <errno.h>
 #include <machine.h>
+#include <extras.h>
 
 #include "micromon.h"
 #include "memory.h"
@@ -40,7 +41,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 201;
+static int MAGIC_BUILD_NUMBER = 203;
 
 
 uint32_t ram_low_size;
@@ -137,6 +138,51 @@ static void pr_jumpers(uint8_t jumpers) {
     }
     printk("\n");
 
+}
+
+/*
+ * With the PS/2 keyboard as the console's input (so the console's on the
+ * screen), a few seconds to stop the boot and read the banner before it
+ * scrolls away. SPACE pauses; then any key goes on. Other keys while it
+ * counts down are thrown away. The line's erased after, so the boot's
+ * output carries on where it was.
+ */
+#define PAUSE_SECONDS   4
+
+static void boot_pause(void) {
+    uint32_t start;
+    int shown = -1;
+
+    if ((console_in != CON_SER2) || !ikbd_present) {
+        return;
+    }
+
+    // A key typed before now (or held at power-on) doesn't count
+    while (console_avail() > 0) {
+        (void)console_getc();
+    }
+
+    start = ticks();
+    for (;;) {
+        const int left = PAUSE_SECONDS - (int)((ticks() - start) / 1000);
+
+        if (left <= 0) {
+            break;
+        }
+        if (left != shown) {
+            printk("\rPress SPACE to pause boot... %d ", left);
+            shown = left;
+        }
+
+        console_idle();                 // (the screen's cursor)
+        if ((console_avail() > 0) && (console_getc() == ' ')) {
+            printk("\r\033[KPress ANY key to continue ");
+            (void)console_getc();       // (a break, too)
+            break;
+        }
+    }
+
+    printk("\r\033[K");
 }
 
 static void pr_banner(void) {
@@ -258,6 +304,8 @@ static void pr_banner(void) {
         sh1107_pstr(0, 0, "SBC-3\n\nser1@230400\nser2@230400", NULL);
         sh1107_display();
     }
+
+    boot_pause();
 }
 
 /*

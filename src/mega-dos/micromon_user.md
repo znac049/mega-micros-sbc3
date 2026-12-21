@@ -44,6 +44,8 @@ With the jumper fitted and no keyboard controller answering on SER2, nothing wil
 
 SER2 starts at 230400 baud, for the network bridge; `ser2 baud <rate>` sets it for a terminal, and it can go in **/rom0/etc/rc** or a profile. A **break**, to stop a program, comes from wherever the console's input is: SER2 with the jumper open, SER1 with it fitted.
 
+With the keyboard as the console's input, the boot stops for a moment once the hardware's been listed: **Press SPACE to pause boot...** counts down from 4 seconds. SPACE pauses it, to read the banner, until another key's pressed; otherwise it carries on. Other keys during the countdown are ignored.
+
 ### The keyboard
 Two jumpers connect SER2 either to the USB2 connector or to the board's keyboard controller: an ATmega328 that makes a PS/2 keyboard (and mouse) look like an Atari ST keyboard (an IKBD), running [KEMOJO](https://github.com/codesmythe/KEMOJO)'s firmware. The monitor can't see those jumpers, so at startup it asks: it sets SER2 to 9600 baud and sends the IKBD reset command (`$80 $01`). If the answer (`$F1`) comes back, it prints **Keyboard controller on SER2**, turns the mouse and joysticks off and leaves SER2 at 9600. Otherwise SER2 goes back to its usual speed. A terminal on USB2 may see a couple of stray characters while the monitor asks.
 
