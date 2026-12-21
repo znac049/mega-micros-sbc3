@@ -1,0 +1,10 @@
+--- src/mega-dos/micromon.h
++++ src/mega-dos/micromon.h
+@@ -101,6 +101,7 @@ extern bool_t experimental;
+ uint32_t get_cacr(void);
+ uint32_t set_cacr(uint32_t cacr);
+ void die(void) __attribute__((noreturn));
++void cpu_reboot(void) __attribute__((noreturn));      // Ctrl-Alt-Delete (_misc.asm)
+ 
+ // bios_calls.c
+ int bios_exit(int exit_code, pid_t pid);
