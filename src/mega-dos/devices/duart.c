@@ -749,6 +749,74 @@ int bios_set_baud(uint8_t port, uint32_t baudrate) {
     return set_baud(channels[port], baudrate);
 }
 
+/*
+ * Raw serial access, for programs that run their own protocol on a port
+ * (PPP, say): BIOS_SER_READ, BIOS_SER_WRITE and BIOS_SER_BAUD. The port is
+ * the DUART's (0 is SER1, 1 is SER2), not the BIOS's console-first
+ * numbering. Bytes go through untouched (no "\r\n" for '\n'), and reading
+ * doesn't wait. A port that's the console's input or output is refused
+ * (EBUSY): the console would take bytes that are the program's, or mix its
+ * own in.
+ */
+static int raw_port_ok(uint32_t port) {
+    if (port > 1) {
+        errno = EINVAL;
+        return NO;
+    }
+    if (((uint32_t)console_in == port) || ((uint32_t)console_out == port) ||
+        ((uint32_t)console_err == port)) {
+        errno = EBUSY;
+        return NO;
+    }
+    return YES;
+}
+
+// Whatever's arrived, up to max bytes, without waiting: the number read
+int bios_ser_read(uint32_t port, uint8_t *buf, uint32_t max) {
+    uint32_t n = 0;
+
+    if (!raw_port_ok(port)) {
+        return NOT_OK;
+    }
+
+    while ((n < max) && (buffered_rx_available(channels[port]) > 0)) {
+        const int ch = buffered_rx_char(channels[port]);
+
+        if (ch < 0) {
+            break;              // (a break, to stop the program)
+        }
+        buf[n++] = (uint8_t)ch;
+    }
+
+    return (int)n;
+}
+
+// len bytes, as they are (waiting for room in the send buffer): len
+int bios_ser_write(uint32_t port, const uint8_t *buf, uint32_t len) {
+    if (!raw_port_ok(port)) {
+        return NOT_OK;
+    }
+
+    for (uint32_t i = 0; i < len; i++) {
+        duart_putc((uint8_t)port, buf[i]);
+    }
+
+    return (int)len;
+}
+
+int bios_ser_baud(uint32_t port, uint32_t baud, uint32_t unused) {
+    (void)unused;
+
+    if (!raw_port_ok(port)) {
+        return NOT_OK;
+    }
+    if (bios_set_baud((uint8_t)port, baud) == NOT_OK) {
+        errno = EINVAL;
+        return NOT_OK;
+    }
+    return OK;
+}
+
 int kio_rx_info(void) {
     bios_printf(1, "0: ins=%d, rem=%d, #=%d, rts=%d    ", 
         channel_a.rx_insert, channel_a.rx_remove, channel_a.rx_count, channel_a.rts_asserted);   

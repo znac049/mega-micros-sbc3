@@ -121,6 +121,9 @@ trap0_call_table::
         dc.l    bios_keys
         dc.l    bios_fpu
         dc.l    bios_cpu_clock
+        dc.l    bios_ser_read
+        dc.l    bios_ser_write
+        dc.l    bios_ser_baud
 t0ct_end     
 
         end

@@ -29,6 +29,7 @@ export MEGA_MICROS_DIR
 
 LIB_DIR      = src/lib
 CURSES_DIR   = src/curses
+NET_DIR      = src/net
 DISKS_DIR    = src/diskimages
 MONITOR_DIR  = src/mega-dos
 
@@ -43,6 +44,7 @@ all: monitor images
 lib:
 	$(MAKE) -C $(LIB_DIR) install
 	$(MAKE) -C $(CURSES_DIR) install
+	$(MAKE) -C $(NET_DIR) install
 
 programs: lib
 	$(MAKE) -C $(DISKS_DIR) trees
@@ -65,6 +67,7 @@ clean:
 	$(MAKE) -C $(DISKS_DIR) clean
 	$(MAKE) -C $(LIB_DIR) clean
 	$(MAKE) -C $(CURSES_DIR) clean
+	$(MAKE) -C $(NET_DIR) clean
 
 # Run as separate makes, so the clean is finished before anything is built
 rebuild:

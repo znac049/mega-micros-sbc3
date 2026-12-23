@@ -59,8 +59,11 @@ SOFTWARE.
 #define BIOS_KEYS           33     // key presses and releases (keys.h)
 #define BIOS_FPU            34     // the floating point coprocessor (fpu.h)
 #define BIOS_CPU_CLOCK      35     // the CPU clock in kHz, as measured at startup
+#define BIOS_SER_READ       36     // raw serial: what's arrived on a DUART port (0 SER1, 1 SER2)
+#define BIOS_SER_WRITE      37     // raw serial: bytes to a DUART port, untouched
+#define BIOS_SER_BAUD       38     // raw serial: a DUART port's speed
 
-#define NUM_BIOS_CALLS	    36
+#define NUM_BIOS_CALLS	    39
 
 
 

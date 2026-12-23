@@ -819,6 +819,9 @@ Most calls return 0 (`OK`) when they work and -1 (`NOT_OK`) when they fail. Call
 | 33 | BIOS_KEYS | op | OK, or an event |
 | 34 | BIOS_FPU | | 0, 68881 or 68882 |
 | 35 | BIOS_CPU_CLOCK | | the CPU clock in kHz |
+| 36 | BIOS_SER_READ | port, buf, max | bytes read |
+| 37 | BIOS_SER_WRITE | port, buf, len | len |
+| 38 | BIOS_SER_BAUD | port, baud | OK |
 
 #### 0: BIOS_PUTCHAR - send a character
 `int putchar(int port, int c)`
@@ -1071,3 +1074,8 @@ Each program gets the FPU as it is after a reset, and the program that ran it (w
 `syscall(BIOS_CPU_CLOCK, 0, 0, 0)`
 
 Returns the CPU's clock in kHz (33333 for 33.33MHz), as the monitor measured it at startup for its banner: a loop of a known number of clocks, run from the instruction cache (which it turns on for the loop), timed against the PI/T's counter. **fptest** reports it.
+
+#### 36-38: BIOS_SER_READ, BIOS_SER_WRITE, BIOS_SER_BAUD - raw serial
+`syscall(BIOS_SER_READ, port, (int)buf, max)`, `syscall(BIOS_SER_WRITE, port, (int)buf, len)`, `syscall(BIOS_SER_BAUD, port, baud, 0)`
+
+For a program that runs its own protocol on a serial port, such as PPP (libnet, `src/net`). The port is the DUART's: 0 is SER1 and 1 is SER2 (not the console-first numbering of BIOS_PUTCHAR and the like). BIOS_SER_READ returns whatever has arrived, up to **_max_** bytes, without waiting (0 if nothing has); BIOS_SER_WRITE sends **_len_** bytes exactly as they are (no `\r` before a `\n`), waiting only for room in the send buffer; BIOS_SER_BAUD sets the port's speed, as **ser1 baud** does. A port that's the console's input or output is refused, with errno EBUSY, as the console would take the program's bytes or mix its own in.

@@ -190,6 +190,9 @@ int bios_puts(uint8_t port, const char *s);
 int bios_printf(uint8_t port, const char *format, ...);
 int bios_set_baud(uint8_t port, uint32_t baudrate);
 int bios_flush(uint8_t port);
+int bios_ser_read(uint32_t port, uint8_t *buf, uint32_t max);
+int bios_ser_write(uint32_t port, const uint8_t *buf, uint32_t len);
+int bios_ser_baud(uint32_t port, uint32_t baud, uint32_t unused);
 
 int kio_rx_info(void);
 int duart_clock_doubled(void);
