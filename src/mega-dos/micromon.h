@@ -234,6 +234,9 @@ void handle_e2test_command(int argc, char *argv[]);
 // eval_cmd.c
 void handle_eval_command(char *cmdline);
 
+// debug_cmd.c
+void handle_debug_command(char *cmdline);
+
 // filesystems.c
 int vfs_init(void);
 void vfs_console_changed(void);

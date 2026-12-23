@@ -41,7 +41,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 207;
+static int MAGIC_BUILD_NUMBER = 214;
 
 
 uint32_t ram_low_size;
@@ -339,8 +339,7 @@ int bios_ram_bank(int bank, uint32_t *base, uint32_t *size) {
 }
 
 // CACR bits (cmd/cache.cmds.c has them all)
-#define CACR_EI         (1 << 0)    // instruction cache on
-#define CACR_CI         (1 << 3)    // empty it
+#define CACR_CI         (1 << 3)    // empty the instruction cache
 
 void setup(void) {
     int is_xr;
@@ -353,14 +352,14 @@ void setup(void) {
     ram_end = RAM_LOW_BASE + ram_low_size - 1;
 
     /*
-     * The 68030's instruction cache on (empty to start with): every
-     * instruction fetched from the ROM or RAM otherwise costs a bus cycle,
-     * and with it Mega-DOS runs two to three times as fast. Loading a
-     * program empties it (elf.c), so stale code isn't run. The data cache
-     * stays off: it would cache reads of the I/O devices. icache off turns
-     * it off.
+     * The 68030's caches off (and the instruction cache emptied), whatever
+     * a warm start left them as. With the instruction cache on, Mega-DOS
+     * runs two to three times as fast, but code that writes code has to
+     * empty it before running what it wrote: "icache on" turns it on (in
+     * /rom0/etc/rc, say). Loading a program empties it (elf.c), so stale
+     * code isn't run. The data cache stays off: "dcache on" sets it up.
      */
-    set_cacr(CACR_EI | CACR_CI);
+    set_cacr(CACR_CI);
 
     /*
      * Now we know how much memory we have, we can

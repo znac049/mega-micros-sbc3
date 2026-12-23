@@ -209,6 +209,25 @@ To find what's wrong if it misbehaves, **dcache on ram** caches only the RAM, an
 
 The memory tests turn the data cache off while they run. **go** to an address (an OS loaded into RAM, say) turns the data cache and the MMU off first, as that code may set up memory its own way.
 
+### debug - the Hex Display card
+#### Synopsis
+```
+debug on | off
+debug b <byte> [, <byte> [, <byte> [, <byte>]]]
+debug w <word> [, <word>]
+debug l <long>
+```
+#### Details
+Writes to the Hex Display card's eight digits. **debug off** blanks the display and **debug on** shows it again (reading the card's first address blanks it; reading its second shows it).
+
+**debug b** writes up to four bytes, two digits each, from the left; **debug w** up to two words, four digits each; and **debug l** a long, all eight. Each value is an expression, as **eval** takes them, and spaces around them don't matter. A value left out leaves its digits as they were: `debug b ,,3,4` sets just the right-hand four digits, and `debug b 3,4` just the left-hand four (the same as `debug b 3,4,,`). A byte can be -128 to 255 and a word -32768 to 65535; if any value's wrong, nothing's written.
+
+```
+debug l $12345678
+debug b , , $ff
+debug w 1000/2, 7*3
+```
+
 ### dir - list the contents of a directory
 __Alias__: **ls**
 #### Synopsis
@@ -327,7 +346,7 @@ Lists the commands typed at the prompt that are kept (see [The command line](#th
 icache [ <on> | <off> ]
 ```
 #### Details
-Turns the 68030's instruction cache on or off (emptying it either way), or on its own shows the cache control register, CACR (bit 0 set: the instruction cache is on). It's on from startup: without it, every instruction is fetched over the bus, and everything runs two to three times as slowly. Loading a program empties it, so there's no need to turn it off to run new code.
+Turns the 68030's instruction cache on or off (emptying it either way), or on its own shows the cache control register, CACR (bit 0 set: the instruction cache is on). It's off at startup, so code that writes code (and then runs it) works without having to empty the cache first. With it on, everything runs two to three times as fast, as instructions come from the cache rather than over the bus: **icache on** turns it on, and can go in **/rom0/etc/rc**. Loading a program empties it, so there's no need to turn it off to run a new program; only code a program writes while it runs needs the cache emptied before it's run (set the CI bit, bit 3, of CACR).
 
 ### keyboard - the keyboard controller on SER2
 #### Synopsis
@@ -1051,4 +1070,4 @@ Each program gets the FPU as it is after a reset, and the program that ran it (w
 #### 35: BIOS_CPU_CLOCK - how fast the CPU is
 `syscall(BIOS_CPU_CLOCK, 0, 0, 0)`
 
-Returns the CPU's clock in kHz (33333 for 33.33MHz), as the monitor measured it at startup for its banner: a loop of a known number of clocks, run from the instruction cache, timed against the PI/T's 1ms tick. **fptest** reports it.
+Returns the CPU's clock in kHz (33333 for 33.33MHz), as the monitor measured it at startup for its banner: a loop of a known number of clocks, run from the instruction cache (which it turns on for the loop), timed against the PI/T's counter. **fptest** reports it.

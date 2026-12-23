@@ -86,6 +86,7 @@ static command_t commands[] = {
     {"cls",         0, COMMAND, {handle_cls_cmd},       VEC},
     {"color",       0, COMMAND, {handle_color_command}, VEC},
     {"colour",      0, ALIAS,   {.cmd = "color"},           VEC},
+    {"debug",       0, COMMAND, {handle_debug_command},     STR},
     {"dir",         0, COMMAND, {handle_dir_command},       VEC},
     {"disassemble", 3, COMMAND, {handle_disasm_command},    VEC},
     {"e2test",      0, COMMAND, {handle_e2test_command},    VEC},

@@ -24,16 +24,17 @@ SOFTWARE.
 
 #pragma once
 
-/* Duart Register Base Addresses */
+/* The Hex Display card: 8 digits, written as 4 bytes, 2 words or a long */
 #define hex_display_base ((volatile uint8_t*) 0xab0000)
 
+// Reading the first address blanks the display; reading the second shows it again
 #define hex_byte_0          ((volatile uint8_t *) hex_display_base)
 #define hex_byte_1          ((volatile uint8_t *) hex_display_base + 1)
 #define hex_byte_2          ((volatile uint8_t *) hex_display_base + 2)
 #define hex_byte_3          ((volatile uint8_t *) hex_display_base + 3)
 
 #define hex_word_0          ((volatile uint16_t *) hex_display_base)
-#define hex_word_1          ((volatile uint16_t *) hex_display_base + 2)
+#define hex_word_1          ((volatile uint16_t *) (hex_display_base + 2))
 
 #define hex_long_0          ((volatile uint32_t *) hex_display_base)
 
@@ -43,6 +44,6 @@ SOFTWARE.
 #define HEXB3(val) (*hex_byte_3 = (val))
 
 #define HEXW0(val) (*hex_word_0 = (uint16_t)(val))
-#define HEXW1(val) (*hex_word_1 = (uint16_t(val))
+#define HEXW1(val) (*hex_word_1 = (uint16_t)(val))
 
 #define HEXL0(val) (*hex_long_0 = (uint32_t)(val))
