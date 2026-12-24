@@ -55,4 +55,4 @@ At 115200 baud a 56-byte ping takes about 16 ms there and back, and a
 
 ## See also
 
-**wget**, and `src/net/README.md` for the library.
+**ntp**, **wget**, and `src/net/README.md` for the library.

@@ -21,10 +21,11 @@
 # SOFTWARE.
 
 
-# wget: fetch a URL through the WT32-ETH01 network bridge on SER2
-# (firmware in src/wt32-netbridge)
+# wget: fetch a URL over HTTP, over PPP on SER1 (libnet, src/net)
 
-DISKS = romdisk tools
+DISKS = tools
+
+EXTRA_LIBS = -lnet
 
 ifndef MEGA_MICROS_DIR
 $(error ERROR: MEGA_MICROS_DIR not set)

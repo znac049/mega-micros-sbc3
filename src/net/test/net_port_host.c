@@ -3,7 +3,9 @@
  * is a file descriptor (NET_TEST_FD: one end of a socket pair, run.py), and
  * the clock is the system's.
  */
+#ifndef _DEFAULT_SOURCE
 #define _DEFAULT_SOURCE
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>

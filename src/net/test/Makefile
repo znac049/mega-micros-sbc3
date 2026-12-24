@@ -18,7 +18,18 @@ SERVER_INC = -Iserver_port -I../port -I$(LWIP_DIR)/src/include
 CLIENT_SRC = ../net.c net_port_host.c client.c $(LWIP_SOURCES)
 SERVER_SRC = server.c $(LWIP_SOURCES) $(LWIP_DIR)/src/netif/ppp/upap.c
 
-all: client server
+PROGRAMS = ping ntp wget
+PROG_DIR = ../../diskimages/src
+PROG_INC = -Ishim -I.. -I../port -I$(LWIP_DIR)/src/include
+LIB_SRC = ../net.c net_port_host.c shim/shim.c $(LWIP_SOURCES)
+
+all: client server $(PROGRAMS)
+
+# The Mega-DOS programs, built for the host against the shim's BIOS
+.SECONDEXPANSION:
+$(PROGRAMS): $$(PROG_DIR)/$$@/$$@.c $(LIB_SRC) ../net.h shim/bios.h shim/extras.h ../port/lwipopts.h
+	$(CC) -std=c11 -g -O1 -DNET_HOST -D_DEFAULT_SOURCE -Wall -Wextra -Werror $(PROG_INC) \
+		-o $@ $(PROG_DIR)/$@/$@.c $(LIB_SRC)
 
 client: $(CLIENT_SRC) ../net.h ../net_port.h ../port/lwipopts.h ../port/arch/cc.h
 	$(CC) $(CFLAGS) $(CLIENT_INC) -o $@ $(CLIENT_SRC)
@@ -32,8 +43,9 @@ client-stats: $(CLIENT_SRC) ../net.h ../net_port.h ../port/lwipopts.h ../port/ar
 
 check: all
 	./run.py
+	./programs.py
 
 clean:
-	rm -f client server
+	rm -f client server $(PROGRAMS)
 
 .PHONY: all check clean client-stats

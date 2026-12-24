@@ -1,2 +1,5 @@
 client
 server
+ping
+ntp
+wget

@@ -822,6 +822,7 @@ Most calls return 0 (`OK`) when they work and -1 (`NOT_OK`) when they fail. Call
 | 36 | BIOS_SER_READ | port, buf, max | bytes read |
 | 37 | BIOS_SER_WRITE | port, buf, len | len |
 | 38 | BIOS_SER_BAUD | port, baud | OK |
+| 39 | BIOS_SET_TIME | seconds | OK |
 
 #### 0: BIOS_PUTCHAR - send a character
 `int putchar(int port, int c)`
@@ -1079,3 +1080,8 @@ Returns the CPU's clock in kHz (33333 for 33.33MHz), as the monitor measured it 
 `syscall(BIOS_SER_READ, port, (int)buf, max)`, `syscall(BIOS_SER_WRITE, port, (int)buf, len)`, `syscall(BIOS_SER_BAUD, port, baud, 0)`
 
 For a program that runs its own protocol on a serial port, such as PPP (libnet, `src/net`). The port is the DUART's: 0 is SER1 and 1 is SER2 (not the console-first numbering of BIOS_PUTCHAR and the like). BIOS_SER_READ returns whatever has arrived, up to **_max_** bytes, without waiting (0 if nothing has); BIOS_SER_WRITE sends **_len_** bytes exactly as they are (no `\r` before a `\n`), waiting only for room in the send buffer; BIOS_SER_BAUD sets the port's speed, as **ser1 baud** does. A port that's the console's input or output is refused, with errno EBUSY, as the console would take the program's bytes or mix its own in.
+
+#### 39: BIOS_SET_TIME - set the clock
+`syscall(BIOS_SET_TIME, t, 0, 0)`
+
+Sets the DS1307 to **_t_**, seconds since 1 January 1970, as BIOS_TIME returns them: date, time and day of the week together. The DS1307 keeps two digits of the year, so **_t_** must be in 2000 to 2099 (EINVAL otherwise); ENODEV if there's no RTC. The DS1307 starts its second again when the seconds are written, so a program that knows the time to better than a second (**ntp**) sets it just as a second begins.

@@ -62,8 +62,9 @@ SOFTWARE.
 #define BIOS_SER_READ       36     // raw serial: what's arrived on a DUART port (0 SER1, 1 SER2)
 #define BIOS_SER_WRITE      37     // raw serial: bytes to a DUART port, untouched
 #define BIOS_SER_BAUD       38     // raw serial: a DUART port's speed
+#define BIOS_SET_TIME       39     // set the RTC: seconds since 1970
 
-#define NUM_BIOS_CALLS	    39
+#define NUM_BIOS_CALLS	    40
 
 
 

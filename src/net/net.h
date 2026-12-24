@@ -75,6 +75,17 @@ int net_send(net_sock_t *s, const void *data, size_t len, uint32_t timeout_ms);
 int net_recv(net_sock_t *s, void *buf, size_t len, uint32_t timeout_ms);
 void net_close(net_sock_t *s);
 
+/* UDP: datagrams, up to NET_UDP_MAX bytes; a few are kept until read */
+#define NET_UDP_MAX     1400
+
+typedef struct net_udp net_udp_t;
+
+net_udp_t *net_udp_open(uint16_t local_port, int *err);    /* 0: any port */
+int net_udp_sendto(net_udp_t *u, uint32_t addr, uint16_t port, const void *data, size_t len);
+int net_udp_recvfrom(net_udp_t *u, void *buf, size_t len, uint32_t *addr, uint16_t *port,
+                     uint32_t timeout_ms);                  /* its length (cut to len) */
+void net_udp_close(net_udp_t *u);
+
 const char *net_strerror(int err);
 
 #endif

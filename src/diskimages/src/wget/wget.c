@@ -23,198 +23,71 @@ SOFTWARE.
 */
 
 /*
- * wget - fetch a URL through the WT32-ETH01 network bridge on SER2.
+ * wget - fetch a URL over HTTP, over the PPP link on SER1 (libnet)
  *
- *   wget [-q] [-O file] <url>      save the body (to - for the console)
- *   wget --info                    show the bridge's network state
+ *   wget [-q] [-v] [-O file] [-b baud] [-p port] <url>
  *
- * The bridge (src/wt32-netbridge) does the networking, including HTTPS,
- * and sends the body back in CRC-checked frames that are each written to
- * the file before they're acknowledged, so a slow disk never loses data.
- * Ctrl-C or ESC on the console stops a transfer.
- *
- * Nothing goes to stderr: it's on SER2, which is the bridge's port.
+ * HTTP/1.1, with Content-Length, chunked or to-the-end bodies, and up to
+ * MAX_REDIRECTS redirects. No HTTPS: TLS's sums take a 68030 too long.
+ * Ctrl-C or Esc on the console stops a transfer; a file that wasn't
+ * finished is removed.
  */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <ctype.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <bios.h>
 #include <extras.h>
 
-#include "netbridge_proto.h"
+#include <net.h>
 
-#define NB_PORT             1       /* SER2 */
-#define CONSOLE_PORT        0
-
-#define HEADER_WAIT_MS      60000   /* connect + TLS + redirects */
-#define FRAME_WAIT_MS       30000   /* bridge's HTTP timeout is 20s */
-#define BYTE_WAIT_MS        1000    /* within a frame */
-#define MAX_RETRIES         10
-#define MAX_TIMEOUTS        1       /* FRAME_WAIT_MS periods of silence */
-
-#define PROGRESS_EVERY      16      /* frames, so every 16KB */
+#define CONSOLE_PORT    0
+#define MAX_REDIRECTS   5
+#define CONNECT_MS      15000
+#define DATA_MS         30000   /* with nothing arriving, give up */
+#define PROGRESS_EVERY  16384
+#define MAX_HOST        128
+#define MAX_PATH_LEN    512
 
 typedef struct {
-    uint8_t type;
-    uint8_t seq;
-    uint16_t len;
-    uint8_t data[NB_MAX_PAYLOAD + 1];   /* +1 so text can be terminated */
-} frame_t;
-
-typedef enum { RF_OK, RF_TIMEOUT, RF_BAD, RF_ABORT } rf_result_t;
-
-static frame_t frame;
-
-
-/* ---- Serial ---------------------------------------------------------- */
-
-static int ser_avail(int port) {
-    return syscall(BIOS_CHAR_AVAILABLE, port, 0, 0);
-}
-
-static int ser_getc(int port) {
-    return syscall(BIOS_GETCHAR, port, 0, 0) & 0xff;
-}
-
-static void ser_putc(int port, int c) {
-    syscall(BIOS_PUTCHAR, port, c, 0);
-}
-
-/* A byte from the bridge, or -1 after timeout_ms */
-static int nb_getc_timeout(uint32_t timeout_ms) {
-    uint32_t start = ticks();
-
-    while (!ser_avail(NB_PORT)) {
-        if ((uint32_t)(ticks() - start) >= timeout_ms) {
-            return -1;
-        }
-    }
-
-    return ser_getc(NB_PORT);
-}
-
-/* Throw away whatever the bridge has sent, until it's quiet for quiet_ms */
-static void nb_drain(uint32_t quiet_ms) {
-    while (nb_getc_timeout(quiet_ms) >= 0) {
-    }
-}
-
-static void nb_send_ack(uint8_t seq) {
-    ser_putc(NB_PORT, NB_ACK);
-    ser_putc(NB_PORT, seq);
-}
-
-static void nb_send_cancel(void) {
-    ser_putc(NB_PORT, NB_CAN);
-    ser_putc(NB_PORT, NB_CAN);
-}
-
-/* Has the user asked to stop (Ctrl-C or ESC on the console)? */
-static int user_abort(void) {
-    if (ser_avail(CONSOLE_PORT)) {
-        int c = ser_getc(CONSOLE_PORT);
-
-        return (c == 0x03) || (c == 0x1b);
-    }
-
-    return 0;
-}
-
-
-/* ---- Frames ---------------------------------------------------------- */
-
-static uint16_t crc16_update(uint16_t crc, uint8_t b) {
-    crc ^= (uint16_t)b << 8;
-
-    for (int i = 0; i < 8; i++) {
-        crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
-    }
-
-    return crc;
-}
-
-static uint32_t get_be32(const uint8_t *p) {
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
-}
-
-static rf_result_t recv_frame(frame_t *f, uint32_t wait_ms) {
-    uint8_t hdr[4];
-    uint16_t crc = 0;
-    uint32_t start = ticks();
-    int c;
-
-    // Wait for the start of a frame, skipping anything else
-    for (;;) {
-        if (ser_avail(NB_PORT)) {
-            if (ser_getc(NB_PORT) == NB_SOH) {
-                break;
-            }
-        }
-        else if (user_abort()) {
-            return RF_ABORT;
-        }
-        else if ((uint32_t)(ticks() - start) >= wait_ms) {
-            return RF_TIMEOUT;
-        }
-    }
-
-    for (int i = 0; i < 4; i++) {
-        if ((c = nb_getc_timeout(BYTE_WAIT_MS)) < 0) {
-            return RF_BAD;
-        }
-        hdr[i] = (uint8_t)c;
-        crc = crc16_update(crc, hdr[i]);
-    }
-
-    f->type = hdr[0];
-    f->seq = hdr[1];
-    f->len = (uint16_t)((hdr[2] << 8) | hdr[3]);
-
-    if (f->len > NB_MAX_PAYLOAD) {
-        return RF_BAD;
-    }
-
-    for (uint16_t i = 0; i < f->len; i++) {
-        if ((c = nb_getc_timeout(BYTE_WAIT_MS)) < 0) {
-            return RF_BAD;
-        }
-        f->data[i] = (uint8_t)c;
-        crc = crc16_update(crc, (uint8_t)c);
-    }
-
-    for (int i = 0; i < 2; i++) {
-        if ((c = nb_getc_timeout(BYTE_WAIT_MS)) < 0) {
-            return RF_BAD;
-        }
-        hdr[i] = (uint8_t)c;
-    }
-
-    if ((uint16_t)((hdr[0] << 8) | hdr[1]) != crc) {
-        return RF_BAD;
-    }
-
-    return RF_OK;
-}
-
-
-/* ---- Output ---------------------------------------------------------- */
+    char host[MAX_HOST];
+    uint16_t port;
+    char path[MAX_PATH_LEN];    /* from the '/' on, with any query */
+} url_t;
 
 typedef struct {
-    const char *path;       /* "-" for the console */
+    int quiet, verbose;
+    const char *file;           /* where it goes; "-" for the console */
     int fd;
-    int quiet;
-    uint32_t length;        /* NB_UNKNOWN_LEN if the server didn't say */
+    uint32_t length;            /* 0xffffffff: not known */
     uint32_t received;
-    uint32_t frames;
+    uint32_t next_progress;
     uint32_t start_ms;
 } transfer_t;
 
-static int write_all(int fd, uint8_t *buf, size_t len) {
+#define UNKNOWN_LEN     0xffffffffu
+
+/* ---- Bits ---------------------------------------------------------------- */
+
+/* Ctrl-C or Esc on the console? */
+static int user_abort(void) {
+    while (syscall(BIOS_CHAR_AVAILABLE, CONSOLE_PORT, 0, 0) > 0) {
+        const int c = syscall(BIOS_GETCHAR, CONSOLE_PORT, 0, 0) & 0xff;
+
+        if ((c == 0x03) || (c == 0x1b)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int write_all(int fd, const uint8_t *buf, size_t len) {
     while (len > 0) {
-        ssize_t n = write(fd, buf, len);
+        ssize_t n = write(fd, (void *)buf, len);   /* (libmega's write() isn't const) */
 
         if (n <= 0) {
             return -1;
@@ -222,320 +95,508 @@ static int write_all(int fd, uint8_t *buf, size_t len) {
         buf += n;
         len -= (size_t)n;
     }
-
     return 0;
 }
 
 static void show_progress(transfer_t *t) {
-    if (t->quiet || t->fd == STDOUT_FILENO) {
+    if (t->quiet || (t->fd == STDOUT_FILENO)) {
         return;
     }
-
-    if (t->length != NB_UNKNOWN_LEN && t->length > 0) {
-        printf("\r  %u of %u bytes (%u%%)   ", t->received, t->length,
+    if ((t->length != UNKNOWN_LEN) && (t->length > 0)) {
+        printf("\r  %u of %u bytes (%u%%)   ", (unsigned)t->received, (unsigned)t->length,
                (unsigned)(((uint64_t)t->received * 100) / t->length));
     }
     else {
-        printf("\r  %u bytes   ", t->received);
+        printf("\r  %u bytes   ", (unsigned)t->received);
     }
     fflush(stdout);
 }
 
-/* The last part of the URL's path, or index.htm */
-static void url_filename(const char *url, char *out, size_t size) {
-    const char *p = strstr(url, "://");
-    const char *path, *end, *start;
+/* The last part of the URL's path (up to any '?' or '#'), or index.htm */
+static void url_filename(const char *path, char *out, size_t size) {
+    const char *end = path + strcspn(path, "?#");
+    const char *start = end;
     size_t n;
 
-    p = p ? p + 3 : url;
-    path = strchr(p, '/');
-
-    if (path != NULL) {
-        end = path + strcspn(path, "?#");
-        start = end;
-        while ((start > path) && (start[-1] != '/')) {
-            start--;
-        }
-
-        if (start < end) {
-            n = (size_t)(end - start);
-            if (n >= size) {
-                n = size - 1;
-            }
-            memcpy(out, start, n);
-            out[n] = '\0';
-            return;
-        }
+    while ((start > path) && (start[-1] != '/')) {
+        start--;
     }
-
+    if (start < end) {
+        n = (size_t)(end - start);
+        if (n >= size) {
+            n = size - 1;
+        }
+        memcpy(out, start, n);
+        out[n] = '\0';
+        return;
+    }
     strncpy(out, "index.htm", size - 1);
     out[size - 1] = '\0';
 }
 
-static void print_text_frame(frame_t *f, const char *prefix) {
-    f->data[f->len] = '\0';
-    printf("%s%s\n", prefix, (const char *)f->data);
-}
-
-
-/* ---- The request ----------------------------------------------------- */
-
-static void send_request(const char *verb, const char *arg) {
-    // Stop anything the bridge was still doing, and clear out the line
-    nb_send_cancel();
-    nb_drain(50);
-
-    ser_putc(NB_PORT, NB_REQ_START);
-    for (const char *p = verb; *p; p++) {
-        ser_putc(NB_PORT, *p);
-    }
-    if (arg != NULL) {
-        ser_putc(NB_PORT, ' ');
-        for (const char *p = arg; *p; p++) {
-            ser_putc(NB_PORT, *p);
-        }
-    }
-    ser_putc(NB_PORT, '\r');
-}
-
 /*
- * Run a request, writing a GET's body to t->path. Returns 0 if it worked.
- * Each frame is dealt with (written to the file) before it's acknowledged.
+ * A URL: "http://host[:port][/path]", or, for a redirect, a path ("/x",
+ * or "x", beside base's) on base's server. 0, or -1 with why printed.
  */
-static int run_request(transfer_t *t) {
-    int retries = 0;
-    int timeouts = 0;
-    int have_last = 0;
-    uint8_t last_seq = 0;
-    int got_header = 0;
+static int parse_url(const char *s, url_t *u, const url_t *base) {
+    const char *p, *host_end, *path;
+    size_t n;
+
+    if (strncasecmp(s, "https://", 8) == 0) {
+        printf("wget: no HTTPS, only HTTP (try http://%s)\n", s + 8);
+        return -1;
+    }
+    if (strncasecmp(s, "http://", 7) != 0) {
+        if ((base == NULL) || (strstr(s, "://") != NULL)) {
+            printf("wget: '%s' isn't an http:// URL\n", s);
+            return -1;
+        }
+        /* Somewhere else on the same server */
+        *u = *base;
+        if (s[0] == '/') {
+            n = strlen(s);
+            if (n >= sizeof(u->path)) {
+                printf("wget: the URL's too long\n");
+                return -1;
+            }
+            memcpy(u->path, s, n + 1);
+        }
+        else {
+            char *slash = strrchr(u->path, '/');
+            size_t keep = (slash != NULL) ? (size_t)(slash - u->path) + 1 : 0;
+
+            if (keep + strlen(s) >= sizeof(u->path)) {
+                printf("wget: the URL's too long\n");
+                return -1;
+            }
+            strcpy(u->path + keep, s);
+        }
+        return 0;
+    }
+
+    p = s + 7;
+    path = p + strcspn(p, "/?#");
+    host_end = p + strcspn(p, ":/?#");
+    n = (size_t)(host_end - p);
+    if ((n == 0) || (n >= sizeof(u->host))) {
+        printf("wget: no server in '%s'\n", s);
+        return -1;
+    }
+    memcpy(u->host, p, n);
+    u->host[n] = '\0';
+
+    u->port = 80;
+    if (*host_end == ':') {
+        long port = strtol(host_end + 1, NULL, 10);
+
+        if ((port <= 0) || (port > 65535)) {
+            printf("wget: bad port in '%s'\n", s);
+            return -1;
+        }
+        u->port = (uint16_t)port;
+    }
+
+    if (*path == '/') {
+        n = strlen(path);
+        if (n >= sizeof(u->path)) {
+            printf("wget: the URL's too long\n");
+            return -1;
+        }
+        memcpy(u->path, path, n + 1);
+    }
+    else {
+        /* No path: "/", and any "?..." after it */
+        n = strcspn(path, "#");
+        if (n + 2 > sizeof(u->path)) {
+            printf("wget: the URL's too long\n");
+            return -1;
+        }
+        u->path[0] = '/';
+        memcpy(u->path + 1, path, n);
+        u->path[n + 1] = '\0';
+    }
+    /* (A '#' is only for the browser) */
+    u->path[strcspn(u->path, "#")] = '\0';
+    return 0;
+}
+
+/* ---- Reading the connection ----------------------------------------------- */
+
+static net_sock_t *sock;
+static uint8_t rbuf[1024];
+static int rpos, rlen;
+
+/* More into rbuf: >0, 0 at the end, or <0 (an error, printed) */
+static int fill(void) {
+    const uint32_t start = ticks();
 
     for (;;) {
-        rf_result_t r = recv_frame(&frame, got_header ? FRAME_WAIT_MS : HEADER_WAIT_MS);
+        int n;
 
-        if (r == RF_ABORT) {
-            nb_send_cancel();
+        if (user_abort()) {
             printf("\nwget: stopped\n");
-            return -1;
+            return -2;
         }
-
-        if (r == RF_TIMEOUT && !got_header && !have_last) {
-            nb_send_cancel();
-            printf("wget: no answer from the network bridge on SER2\n");
-            return -1;
+        n = net_recv(sock, rbuf, sizeof(rbuf), 250);
+        if (n > 0) {
+            rpos = 0;
+            rlen = n;
+            return n;
         }
-
-        // Silence after a NAK: the bridge has given up on this request
-        if ((r == RF_TIMEOUT) && (++timeouts > MAX_TIMEOUTS)) {
-            nb_send_cancel();
-            printf("\nwget: the network bridge stopped responding\n");
-            return -1;
-        }
-
-        if (r != RF_OK) {
-            if (++retries > MAX_RETRIES) {
-                nb_send_cancel();
-                printf("\nwget: too many errors on SER2, giving up\n");
-                return -1;
-            }
-            ser_putc(NB_PORT, NB_NAK);
-            continue;
-        }
-
-        // The bridge sends a frame again if our ACK went astray
-        if (have_last && (frame.seq == last_seq)) {
-            nb_send_ack(frame.seq);
-            continue;
-        }
-
-        if (have_last && (frame.seq != (uint8_t)(last_seq + 1))) {
-            ser_putc(NB_PORT, NB_NAK);
-            continue;
-        }
-
-        retries = 0;
-        timeouts = 0;
-
-        switch (frame.type) {
-        case NB_F_HEADER: {
-            unsigned status;
-
-            if (frame.len != 6) {
-                nb_send_cancel();
-                printf("wget: bad header from the bridge\n");
-                return -1;
-            }
-
-            status = (unsigned)((frame.data[0] << 8) | frame.data[1]);
-            t->length = get_be32(&frame.data[2]);
-
-            if ((status < 200) || (status > 299)) {
-                nb_send_cancel();
-                printf("wget: server said HTTP %u\n", status);
-                return -1;
-            }
-
-            if (strcmp(t->path, "-") == 0) {
-                t->fd = STDOUT_FILENO;
-            }
-            else if ((t->fd = open(t->path, O_WRONLY | O_CREAT | O_TRUNC, 0644)) < 0) {
-                nb_send_cancel();
-                printf("wget: can't create '%s'\n", t->path);
-                return -1;
-            }
-
-            if (!t->quiet && t->fd != STDOUT_FILENO) {
-                if (t->length != NB_UNKNOWN_LEN) {
-                    printf("Saving %u bytes to '%s'\n", t->length, t->path);
-                }
-                else {
-                    printf("Saving to '%s'\n", t->path);
-                }
-            }
-
-            got_header = 1;
-            t->start_ms = ticks();
-            break;
-        }
-
-        case NB_F_DATA:
-            if (!got_header) {
-                nb_send_cancel();
-                printf("wget: data before the header\n");
-                return -1;
-            }
-
-            if (write_all(t->fd, frame.data, frame.len) != 0) {
-                nb_send_cancel();
-                printf("\nwget: error writing '%s' (disk full?)\n", t->path);
-                return -1;
-            }
-
-            t->received += frame.len;
-            if ((++t->frames % PROGRESS_EVERY) == 0) {
-                show_progress(t);
-            }
-            break;
-
-        case NB_F_END:
-            nb_send_ack(frame.seq);
-
-            if ((frame.len == 4) && (get_be32(frame.data) != t->received)) {
-                printf("\nwget: size mismatch (%u sent, %u received)\n",
-                       get_be32(frame.data), t->received);
-                return -1;
-            }
+        if (n == 0) {
             return 0;
-
-        case NB_F_ERROR:
-            nb_send_ack(frame.seq);
-            if (got_header) {
-                printf("\n");
-            }
-            print_text_frame(&frame, "wget: ");
-            return -1;
-
-        case NB_F_INFO:
-            nb_send_ack(frame.seq);
-            print_text_frame(&frame, "");
-            return 0;
-
-        default:
-            nb_send_cancel();
-            printf("wget: unknown frame type 0x%02x from the bridge\n", frame.type);
+        }
+        if (n != NET_ETIMEDOUT) {
+            printf("\nwget: %s\n", net_strerror(n));
+            return n;
+        }
+        if ((uint32_t)(ticks() - start) >= DATA_MS) {
+            printf("\nwget: nothing from the server for %u s\n", DATA_MS / 1000);
             return -1;
         }
-
-        nb_send_ack(frame.seq);
-        last_seq = frame.seq;
-        have_last = 1;
     }
 }
 
+/* A line, without its "\r\n": its length, or -1 (at the end, or an error) */
+static int read_line(char *line, size_t size) {
+    size_t n = 0;
 
-/* ---- main ------------------------------------------------------------ */
+    for (;;) {
+        if (rpos == rlen) {
+            if (fill() <= 0) {
+                return -1;
+            }
+        }
+        const char c = (char)rbuf[rpos++];
+
+        if (c == '\n') {
+            if ((n > 0) && (line[n - 1] == '\r')) {
+                n--;
+            }
+            line[n] = '\0';
+            return (int)n;
+        }
+        if (n < size - 1) {
+            line[n++] = c;
+        }
+    }
+}
+
+/* ---- The body ----------------------------------------------------------------- */
+
+static int open_output(transfer_t *t) {
+    if (strcmp(t->file, "-") == 0) {
+        t->fd = STDOUT_FILENO;
+        return 0;
+    }
+    t->fd = open(t->file, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (t->fd < 0) {
+        printf("wget: can't create '%s'\n", t->file);
+        return -1;
+    }
+    if (!t->quiet) {
+        if (t->length != UNKNOWN_LEN) {
+            printf("Saving %u bytes to '%s'\n", (unsigned)t->length, t->file);
+        }
+        else {
+            printf("Saving to '%s'\n", t->file);
+        }
+    }
+    return 0;
+}
+
+/* Up to want bytes (or to the end, for UNKNOWN_LEN) to the file */
+static int copy_body(transfer_t *t, uint32_t want, int to_end) {
+    while (to_end || (want > 0)) {
+        uint32_t n;
+
+        if (rpos == rlen) {
+            const int r = fill();
+
+            if (r == 0) {
+                if (to_end) {
+                    return 0;
+                }
+                printf("\nwget: the connection closed early (%u bytes short)\n", (unsigned)want);
+                return -1;
+            }
+            if (r < 0) {
+                return -1;
+            }
+        }
+        n = (uint32_t)(rlen - rpos);
+        if (!to_end && (n > want)) {
+            n = want;
+        }
+        if (write_all(t->fd, rbuf + rpos, n) != 0) {
+            printf("\nwget: error writing '%s' (disk full?)\n", t->file);
+            return -1;
+        }
+        rpos += (int)n;
+        want -= to_end ? 0 : n;
+        t->received += n;
+        if (t->received >= t->next_progress) {
+            show_progress(t);
+            t->next_progress += PROGRESS_EVERY;
+        }
+    }
+    return 0;
+}
+
+static int chunked_body(transfer_t *t) {
+    char line[128];
+
+    for (;;) {
+        char *end;
+        unsigned long size;
+
+        if (read_line(line, sizeof(line)) < 0) {
+            printf("\nwget: the connection closed in the middle\n");
+            return -1;
+        }
+        size = strtoul(line, &end, 16);
+        if (end == line) {
+            printf("\nwget: a bad chunk from the server\n");
+            return -1;
+        }
+        if (size == 0) {
+            /* Any trailers, to the blank line */
+            while (read_line(line, sizeof(line)) > 0) {
+            }
+            return 0;
+        }
+        if (copy_body(t, (uint32_t)size, 0) != 0) {
+            return -1;
+        }
+        if (read_line(line, sizeof(line)) != 0) {       /* the chunk's "\r\n" */
+            printf("\nwget: a bad chunk from the server\n");
+            return -1;
+        }
+    }
+}
+
+/* ---- A request ------------------------------------------------------------------ */
+
+/* 0 done, 1 redirected (to *next), -1 failed */
+static int get(const url_t *u, transfer_t *t, char *next, size_t next_size) {
+    char line[MAX_PATH_LEN + 64];
+    char req[MAX_PATH_LEN + MAX_HOST + 160];
+    int status, chunked = 0, res, n;
+    uint32_t addr;
+
+    t->length = UNKNOWN_LEN;
+    next[0] = '\0';
+
+    res = net_resolve(u->host, &addr, 10000);
+    if (res != NET_OK) {
+        printf("wget: %s: %s\n", u->host, net_strerror(res));
+        return -1;
+    }
+    if (!t->quiet) {
+        printf("Connecting to %s (%s):%u...\n", u->host, net_addr_str(addr), u->port);
+    }
+    sock = net_connect(addr, u->port, CONNECT_MS, &res);
+    if (sock == NULL) {
+        printf("wget: %s:%u: %s\n", u->host, u->port, net_strerror(res));
+        return -1;
+    }
+    rpos = rlen = 0;
+
+    if (u->port == 80) {
+        n = snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: %s\r\n", u->path, u->host);
+    }
+    else {
+        n = snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: %s:%u\r\n", u->path, u->host, u->port);
+    }
+    n += snprintf(req + n, sizeof(req) - (size_t)n,
+                  "User-Agent: Mega-DOS wget\r\nAccept: */*\r\nAccept-Encoding: identity\r\n"
+                  "Connection: close\r\n\r\n");
+    if (net_send(sock, req, (size_t)n, DATA_MS) != n) {
+        printf("wget: couldn't send the request\n");
+        goto failed;
+    }
+
+    /* "HTTP/1.1 200 OK" */
+    if (read_line(line, sizeof(line)) < 0) {
+        printf("wget: no answer from the server\n");
+        goto failed;
+    }
+    if ((strncmp(line, "HTTP/", 5) != 0) || (strchr(line, ' ') == NULL)) {
+        printf("wget: that isn't an HTTP server ('%.40s')\n", line);
+        goto failed;
+    }
+    status = atoi(strchr(line, ' ') + 1);
+    if (t->verbose) {
+        printf("  %s\n", line);
+    }
+
+    /* The headers, to the blank line */
+    while ((n = read_line(line, sizeof(line))) > 0) {
+        char *value = strchr(line, ':');
+
+        if (t->verbose) {
+            printf("  %s\n", line);
+        }
+        if (value == NULL) {
+            continue;
+        }
+        *value++ = '\0';
+        while ((*value == ' ') || (*value == '\t')) {
+            value++;
+        }
+        if (strcasecmp(line, "Content-Length") == 0) {
+            t->length = (uint32_t)strtoul(value, NULL, 10);
+        }
+        else if ((strcasecmp(line, "Transfer-Encoding") == 0) && (strstr(value, "chunked") != NULL)) {
+            chunked = 1;
+        }
+        else if (strcasecmp(line, "Location") == 0) {
+            strncpy(next, value, next_size - 1);
+            next[next_size - 1] = '\0';
+        }
+    }
+    if (n < 0) {
+        printf("wget: the server stopped in its headers\n");
+        goto failed;
+    }
+
+    if ((status == 301) || (status == 302) || (status == 303) || (status == 307) || (status == 308)) {
+        net_close(sock);
+        sock = NULL;
+        if (next[0] == '\0') {
+            printf("wget: HTTP %d, but no Location to go to\n", status);
+            return -1;
+        }
+        if (!t->quiet) {
+            printf("HTTP %d: to %s\n", status, next);
+        }
+        return 1;
+    }
+    if ((status < 200) || (status > 299)) {
+        printf("wget: the server said HTTP %d\n", status);
+        goto failed;
+    }
+
+    if (open_output(t) != 0) {
+        goto failed;
+    }
+    t->start_ms = ticks();
+    t->next_progress = PROGRESS_EVERY;
+
+    if ((status == 204) || (t->length == 0)) {
+        res = 0;
+    }
+    else if (chunked) {
+        t->length = UNKNOWN_LEN;
+        res = chunked_body(t);
+    }
+    else if (t->length != UNKNOWN_LEN) {
+        res = copy_body(t, t->length, 0);
+    }
+    else {
+        res = copy_body(t, 0, 1);
+    }
+
+    net_close(sock);
+    sock = NULL;
+    return (res == 0) ? 0 : -1;
+
+failed:
+    net_close(sock);
+    sock = NULL;
+    return -1;
+}
+
+/* ---- main ------------------------------------------------------------------------ */
 
 static void usage(void) {
-    printf("usage: wget [-q] [-O file] <url>\n");
-    printf("       wget --info\n");
-    printf("  -O file   save to file instead of the URL's name (- for the console)\n");
-    printf("  -q        quiet: no progress\n");
-    printf("  --info    show the network bridge's state\n");
+    printf("usage: wget [-q] [-v] [-O file] [-b baud] [-p port] <url>\n"
+           "  -O file   save to file instead of the URL's name (- for the console)\n"
+           "  -q        quiet: no progress\n"
+           "  -v        show the link coming up, and the server's headers\n"
+           "  -b baud   the serial port's speed (default 115200; 0 leaves it)\n"
+           "  -p port   1 for SER1 (the default), 2 for SER2\n"
+           "Only http:// URLs: there's no HTTPS.\n");
 }
 
 int main(int argc, char *argv[]) {
     static char default_name[64];
+    static char next[MAX_PATH_LEN + MAX_HOST];
+    net_config_t cfg = NET_CONFIG_DEFAULT;
     transfer_t t;
-    const char *url = NULL;
-    int info = 0;
-    int res;
+    url_t url, base;
+    int opt, res;
 
     memset(&t, 0, sizeof(t));
     t.fd = -1;
 
-    for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-q") == 0) {
-            t.quiet = 1;
-        }
-        else if (strcmp(argv[i], "-O") == 0 && (i + 1) < argc) {
-            t.path = argv[++i];
-        }
-        else if (strcmp(argv[i], "--info") == 0) {
-            info = 1;
-        }
-        else if (argv[i][0] == '-' && argv[i][1] != '\0') {
-            usage();
-            return 1;
-        }
-        else if (url == NULL) {
-            url = argv[i];
-        }
-        else {
-            usage();
-            return 1;
+    while ((opt = getopt(argc, argv, "qvO:b:p:")) != -1) {
+        switch (opt) {
+            case 'q': t.quiet = 1; break;
+            case 'v': t.verbose = 1; cfg.verbose = 1; break;
+            case 'O': t.file = optarg; break;
+            case 'b': cfg.baud = (uint32_t)atol(optarg); break;
+            case 'p': cfg.port = atoi(optarg) - 1; break;
+            default:
+                usage();
+                return 1;
         }
     }
-
-    if (info) {
-        send_request("INFO", NULL);
-        return (run_request(&t) == 0) ? 0 : 1;
-    }
-
-    if (url == NULL) {
+    if ((optind != argc - 1) || (cfg.port < 0) || (cfg.port > 1)) {
         usage();
         return 1;
     }
+    if (parse_url(argv[optind], &url, NULL) != 0) {
+        return 1;
+    }
+    if (t.file == NULL) {
+        url_filename(url.path, default_name, sizeof(default_name));
+        t.file = default_name;
+    }
 
-    if (strlen(url) > NB_MAX_REQUEST - 4) {
-        printf("wget: URL too long\n");
+    res = net_up(&cfg);
+    if (res != NET_OK) {
+        printf("wget: can't bring the link up on SER%d: %s\n", cfg.port + 1, net_strerror(res));
+        if (res == NET_EBUSY) {
+            printf("(The console's on it: move the console to the screen and keyboard.)\n");
+        }
         return 1;
     }
 
-    if (t.path == NULL) {
-        url_filename(url, default_name, sizeof(default_name));
-        t.path = default_name;
+    for (int hops = 0; ; hops++) {
+        res = get(&url, &t, next, sizeof(next));
+        if (res != 1) {
+            break;
+        }
+        if (hops == MAX_REDIRECTS) {
+            printf("wget: more than %d redirects\n", MAX_REDIRECTS);
+            res = -1;
+            break;
+        }
+        base = url;
+        if (parse_url(next, &url, &base) != 0) {
+            res = -1;
+            break;
+        }
     }
 
-    send_request("GET", url);
-    res = run_request(&t);
-
-    if (t.fd >= 0 && t.fd != STDOUT_FILENO) {
+    if ((t.fd >= 0) && (t.fd != STDOUT_FILENO)) {
         if (close(t.fd) != 0) {
             res = -1;
-            printf("wget: error closing '%s'\n", t.path);
+            printf("wget: error closing '%s'\n", t.file);
         }
-
         if (res != 0) {
-            unlink(t.path);
-            printf("wget: removed the partial '%s'\n", t.path);
+            unlink(t.file);
+            printf("wget: removed the partial '%s'\n", t.file);
         }
     }
 
-    if (res == 0 && !t.quiet && t.fd != STDOUT_FILENO) {
-        uint32_t ms = (uint32_t)(ticks() - t.start_ms);
+    if ((res == 0) && !t.quiet && (t.fd != STDOUT_FILENO)) {
+        const uint32_t ms = (uint32_t)(ticks() - t.start_ms);
 
         show_progress(&t);
         if (ms > 0) {
-            printf("\n  done in %u.%u s, %u bytes/s\n", ms / 1000, (ms % 1000) / 100,
+            printf("\n  done in %u.%u s, %u bytes/s\n", (unsigned)(ms / 1000), (unsigned)((ms % 1000) / 100),
                    (unsigned)(((uint64_t)t.received * 1000) / ms));
         }
         else {
@@ -543,5 +604,6 @@ int main(int argc, char *argv[]) {
         }
     }
 
+    net_down();
     return (res == 0) ? 0 : 1;
 }

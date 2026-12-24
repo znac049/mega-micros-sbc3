@@ -3,29 +3,33 @@
 ## Synopsis
 
 ```
-wget [-q] [-O <file>] <url>
-wget --info
+wget [-q] [-v] [-O <file>] [-b <baud>] [-p <port>] <url>
 ```
 
 ## Description
 
-**wget** fetches **_<url>_** and saves it. The SBC-3 has no network of its
-own: the fetching is done by a WT32-ETH01 Ethernet board running the
-**netbridge** firmware (`src/wt32-netbridge`), connected to **SER2**. It
-handles DHCP, DNS, HTTP and HTTPS, redirects and chunked transfers, and sends
-the body to the board in small CRC-checked frames. Each frame is written to
-the file before it's acknowledged, so a slow disk never loses data, and a
-damaged frame is simply sent again.
+**wget** fetches **_<url>_** over HTTP and saves it. It brings up a PPP
+link on **SER1** to the WT32-ETH01 PPP router (`src/wt32-ppp-router`),
+fetches the file, and takes the link down again, using **libnet**, the
+TCP/IP library (`src/net`).
+
+Only `http://` URLs work: there's no HTTPS, as TLS's arithmetic would take
+the 68030 too long. It follows up to 5 redirects, and takes bodies with a
+Content-Length, chunked, or running to the end of the connection.
 
 Without **-O**, the file is named after the last part of the URL's path (up
 to any `?` or `#`), or **index.htm** if the path has none. It's written in
 the current directory, which must be writable, so not on the ROM disk.
 
 Progress is shown as it goes (every 16 KB), and the time taken and speed at
-the end. `Ctrl-C` or `Esc` on the console stops a transfer. A transfer that
-fails or is stopped leaves no partial file behind.
+the end: about 10 KB/s at 115200 baud. `Ctrl-C` or `Esc` on the console stops
+a transfer. A transfer that fails or is stopped leaves no partial file
+behind.
 
-It's on the ROM disk (**/rom0/bin**) and the tools disk.
+SER1 can't be the console while it runs: put the console on the screen and
+keyboard (the ACRTC MODE jumper open).
+
+It's on the tools disk.
 
 ## Options
 
@@ -33,32 +37,18 @@ It's on the ROM disk (**/rom0/bin**) and the tools disk.
 |---|---|
 | `-O` *file* | save to *file*; `-O -` writes it to the console |
 | `-q` | quiet: no progress or timing |
-| `--info` | show the bridge's version and network state: link, IP address, mask, gateway and DNS server |
+| `-v` | show the link coming up, and the server's headers |
+| `-b` *baud* | SER1's speed (default 115200, as the router's); 0 leaves it as it is |
+| `-p` *port* | 1 for SER1 (the default), 2 for SER2 |
 
 ## Examples
 
 ```
 wget http://example.com/notes.txt
-wget -O index.html https://example.com/
+wget -O index.html http://example.com/
 wget -O - http://example.com/motd.txt
-wget --info
 ```
-
-## Notes
-
-Both ends run at 230400 baud, which Mega-DOS sets SER2 to at startup. Wire
-the bridge's CTS to SER2's RTS: without it, the transfer still works, but
-many frames are sent again. The wiring and the protocol are described in
-`src/wt32-netbridge/PROTOCOL.md`.
-
-Nothing is written to stderr, as that's SER2, the bridge's port.
-
-## Exit status
-
-0 if the file was fetched (or the information shown), and 1 otherwise,
-including a reply from the server that isn't a 2xx: **server said HTTP**
-*n* is printed.
 
 ## See also
 
-**megados** (**ser2**).
+**ping**, **ntp**, and `src/net/README.md` for the library.

@@ -181,6 +181,7 @@ void handle_color_command(int argc, char *argv[]);
 int measure_cpu_clock(void);
 extern uint32_t cpu_clock_khz;
 int bios_cpu_clock(int unused1, int unused2, int unused3);
+int bios_set_time(uint32_t t, int unused2, int unused3);
 
 // detect.c
 bool_t is_pit_present(void);

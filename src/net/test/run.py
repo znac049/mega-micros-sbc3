@@ -18,6 +18,8 @@ ap.add_argument("--noise", type=int, default=0, help="corrupt 1 byte in N (0: no
 ap.add_argument("--seed", type=int, default=1)
 ap.add_argument("--timeout", type=int, default=300)
 ap.add_argument("--trace", action="store_true", help="print what the line carries")
+ap.add_argument("--quiet", action="store_true", help="no line statistics at the end")
+ap.add_argument("client", nargs=argparse.REMAINDER, help="the client to run, and its arguments (default ./client)")
 args = ap.parse_args()
 random.seed(args.seed)
 
@@ -65,13 +67,14 @@ T0 = time.monotonic()
 for a, b, name in ((c_wire, s_wire, "c>s"), (s_wire, c_wire, "s>c")):
     threading.Thread(target=carry, args=(a, b, name), daemon=True).start()
 
-def start(prog, sock):
+def start(cmd, sock, quiet=False):
     env = dict(os.environ, NET_TEST_FD=str(sock.fileno()))
-    return subprocess.Popen([os.path.join(here, prog)], env=env, pass_fds=(sock.fileno(),))
+    out = subprocess.DEVNULL if quiet else None
+    return subprocess.Popen(cmd, env=env, pass_fds=(sock.fileno(),), stdout=out)
 
-server = start("server", s_end)
+server = start([os.path.join(here, "server")], s_end, quiet=args.quiet)
 time.sleep(0.2)
-client = start("client", c_end)
+client = start(args.client or [os.path.join(here, "client")], c_end)
 try:
     rc = client.wait(timeout=args.timeout)
 except subprocess.TimeoutExpired:
@@ -79,5 +82,6 @@ except subprocess.TimeoutExpired:
     rc = 124
     print("TIMED OUT")
 server.kill()
-print("line: %d bytes carried, %d corrupted" % (stats["bytes"], stats["corrupted"]))
+if not args.quiet:
+    print("line: %d bytes carried, %d corrupted" % (stats["bytes"], stats["corrupted"]))
 sys.exit(rc)

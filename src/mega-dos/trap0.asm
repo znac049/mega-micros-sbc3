@@ -124,6 +124,7 @@ trap0_call_table::
         dc.l    bios_ser_read
         dc.l    bios_ser_write
         dc.l    bios_ser_baud
+        dc.l    bios_set_time
 t0ct_end     
 
         end

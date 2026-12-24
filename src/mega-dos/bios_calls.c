@@ -26,6 +26,7 @@ SOFTWARE.
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <extras.h>
 #include <machine.h>
 #include <setjmp.h>
@@ -45,6 +46,60 @@ time_t bios_time(time_t *t) {
     }
 
     return now;
+}
+
+/*
+ * BIOS_SET_TIME: set the RTC to t, seconds since 1 January 1970 (2000 to
+ * 2099: the DS1307 keeps two digits of the year). The DS1307 starts its
+ * second again when the seconds are written, so for the clock to be right
+ * to the millisecond, set it just as a second begins (ntp does).
+ */
+int bios_set_time(uint32_t t, int unused2, int unused3) {
+    ds1307_time_t rtc;
+    const uint32_t days = t / 86400;
+    const uint32_t secs = t % 86400;
+    uint32_t z, era, doe, yoe, doy, mp;
+    int32_t y;
+    uint32_t m, d;
+
+    (void)unused2;
+    (void)unused3;
+
+    if (rtc_present != YES) {
+        errno = ENODEV;
+        return NOT_OK;
+    }
+
+    // Days since 1970 to a date (Howard Hinnant's civil_from_days)
+    z = days + 719468;
+    era = z / 146097;
+    doe = z - era * 146097;
+    yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    y = (int32_t)(yoe + era * 400);
+    doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    mp = (5 * doy + 2) / 153;
+    d = doy - (153 * mp + 2) / 5 + 1;
+    m = (mp < 10) ? mp + 3 : mp - 9;
+    y += (m <= 2) ? 1 : 0;
+
+    if ((y < 2000) || (y > 2099)) {
+        errno = EINVAL;
+        return NOT_OK;
+    }
+
+    rtc.year = (uint8_t)(y - 2000);
+    rtc.month = (uint8_t)m;
+    rtc.date = (uint8_t)d;
+    rtc.day = (uint8_t)(((days + 4) % 7) + 1);     // 1 January 1970 was a Thursday (5)
+    rtc.hours = (uint8_t)(secs / 3600);
+    rtc.minutes = (uint8_t)((secs / 60) % 60);
+    rtc.seconds = (uint8_t)(secs % 60);
+
+    if (ds1307_write_time(&rtc) != OK) {
+        errno = EIO;
+        return NOT_OK;
+    }
+    return OK;
 }
 
 int bios_exit(int exit_code, pid_t pid) {

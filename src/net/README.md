@@ -4,7 +4,7 @@ libnet gives a Mega-DOS program a network connection over PPP on a serial
 port, to the WT32-ETH01 PPP router (`src/wt32-ppp-router`), which NATs it out
 of Ethernet. It's lwIP 2.2.1 (`lwip/`, unchanged; BSD licence, in
 `lwip/COPYING`) with a small API on top (`net.h`). The first program to use
-it is **ping** (`src/diskimages/src/ping`).
+it are **ping**, **ntp** and **wget** (`src/diskimages/src/`), on the tools disk.
 
 ## Using it
 
@@ -42,6 +42,10 @@ net_down();
 | `net_send(s, data, len, ms)` | send it all (waits for room); bytes sent, or an error |
 | `net_recv(s, buf, len, ms)` | what's arrived, up to `len`; 0 when the other end has closed |
 | `net_close(s)` | close it |
+| `net_udp_open(port, &err)` | a UDP socket (port 0: any) |
+| `net_udp_sendto(u, a, port, data, len)` | a datagram, up to `NET_UDP_MAX` (1400) bytes |
+| `net_udp_recvfrom(u, buf, len, &a, &port, ms)` | the next datagram; a few are kept until read |
+| `net_udp_close(u)` | close it |
 | `net_strerror(err)` | an error (`NET_E*`, all negative) in words |
 
 Timeouts are in milliseconds; 0 waits for ever. `net_send`'s is for no
@@ -89,7 +93,7 @@ segment size, a 2KB window). `lwip.mk` lists the lwIP files used.
 | `net_port_megados.c` | those, for Mega-DOS |
 | `port/` | lwIP's options and architecture header |
 | `lwip/` | lwIP 2.2.1: the parts used (no IPv6, apps or sockets) |
-| `test/` | the host test |
+| `test/` | the host tests |
 
 ## Testing on the host
 
@@ -110,6 +114,17 @@ The test brings the link up, checks the addresses, pings (with a 1400-byte
 one, and one to nobody), looks up a name that exists and one that doesn't,
 sends 100 and 20000 bytes through the echo service and checks them, connects
 to a closed port, takes the link down and brings it up again.
+
+`programs.py` (run by `make check` too) builds **ping**, **ntp** and **wget**
+for the host, with `shim/` standing in for the few BIOS calls they make, and
+runs each through its cases against the server, which also answers NTP (from
+the host's clock) and HTTP (with lengths, chunked, to-the-end, redirects and
+a 404). The shim's RTC is the host's clock, or `NET_TEST_RTC_OFFSET` seconds
+from it, and says how close **ntp** set it.
+
+```
+cd test; ./programs.py --baud 230400 --noise 5000
+```
 
 On a noisy line, a corrupted ping is lost rather than resent, so the odd one
 fails; TCP resends, so data gets through, though slowly when the error rate is high.

@@ -18,6 +18,7 @@
 #include "lwip/ip4.h"
 #include "lwip/prot/ip4.h"
 #include "lwip/tcp.h"
+#include "lwip/udp.h"
 #include "lwip/dns.h"
 #include "lwip/ip4_addr.h"
 #include "netif/ppp/pppos.h"
@@ -36,7 +37,7 @@ static struct netif ppp_netif;
 static int verbose;
 
 /* The link: what PPP's status callback last said */
-static enum { LINK_DOWN, LINK_CONNECTING, LINK_UP, LINK_FAILED } link;
+static enum { LINK_DOWN, LINK_CONNECTING, LINK_UP, LINK_FAILED } link_state;
 static int link_error;
 
 /* ------------------------------------------------------------------------ */
@@ -98,7 +99,7 @@ static void ppp_status(ppp_pcb *pcb, int err_code, void *ctx) {
     }
 
     if (err_code == PPPERR_NONE) {
-        link = LINK_UP;
+        link_state = LINK_UP;
         if (verbose) {
             printf("PPP up: %s", net_addr_str(net_local_addr()));
             printf(" (peer %s", net_addr_str(net_peer_addr()));
@@ -111,7 +112,7 @@ static void ppp_status(ppp_pcb *pcb, int err_code, void *ctx) {
     }
 
     link_error = err_code;
-    link = (err_code == PPPERR_USER) ? LINK_DOWN : LINK_FAILED;
+    link_state = (err_code == PPPERR_USER) ? LINK_DOWN : LINK_FAILED;
     if (verbose && (err_code != PPPERR_USER)) {
         printf("PPP: link down (%d)\n", err_code);
     }
@@ -134,11 +135,11 @@ static void ppp_finish(int nocarrier) {
         return;
     }
 
-    if ((link == LINK_UP) || (link == LINK_CONNECTING)) {
+    if ((link_state == LINK_UP) || (link_state == LINK_CONNECTING)) {
         const uint32_t start = net_port_ms();
 
         ppp_close(ppp, nocarrier ? 1 : 0);
-        while ((link == LINK_UP) || (link == LINK_CONNECTING)) {
+        while ((link_state == LINK_UP) || (link_state == LINK_CONNECTING)) {
             net_poll();
             if (expired(start, DOWN_WAIT_MS)) {
                 break;
@@ -151,7 +152,7 @@ static void ppp_finish(int nocarrier) {
         unfinished = ppp;
     }
     ppp = NULL;
-    link = LINK_DOWN;
+    link_state = LINK_DOWN;
 }
 
 /* One that didn't finish last time: now? NO if it still hasn't */
@@ -180,7 +181,7 @@ int net_up(const net_config_t *cfg) {
         cfg = &defaults;
     }
     if (ppp != NULL) {
-        return (link == LINK_UP) ? NET_OK : NET_ELINK;
+        return (link_state == LINK_UP) ? NET_OK : NET_ELINK;
     }
     verbose = cfg->verbose;
 
@@ -211,18 +212,18 @@ int net_up(const net_config_t *cfg) {
         printf("PPP: connecting on SER%d...\n", cfg->port + 1);
     }
 
-    link = LINK_CONNECTING;
+    link_state = LINK_CONNECTING;
     link_error = PPPERR_NONE;
     if (ppp_connect(ppp, 0) != ERR_OK) {
         ppp_free(ppp);
         ppp = NULL;
-        link = LINK_DOWN;
+        link_state = LINK_DOWN;
         close_port();
         return NET_EPPP;
     }
 
     start = net_port_ms();
-    while (link == LINK_CONNECTING) {
+    while (link_state == LINK_CONNECTING) {
         net_poll();
         if (expired(start, cfg->timeout_ms)) {
             if (verbose) {
@@ -235,7 +236,7 @@ int net_up(const net_config_t *cfg) {
         net_port_idle();
     }
 
-    if (link != LINK_UP) {
+    if (link_state != LINK_UP) {
         ppp_finish(1);
         close_port();
         return NET_EPPP;
@@ -250,7 +251,7 @@ void net_down(void) {
 }
 
 int net_is_up(void) {
-    return link == LINK_UP;
+    return link_state == LINK_UP;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -258,11 +259,11 @@ int net_is_up(void) {
 /* ------------------------------------------------------------------------ */
 
 uint32_t net_local_addr(void) {
-    return (link == LINK_UP) ? ip4_addr_get_u32(netif_ip4_addr(&ppp_netif)) : 0;
+    return (link_state == LINK_UP) ? ip4_addr_get_u32(netif_ip4_addr(&ppp_netif)) : 0;
 }
 
 uint32_t net_peer_addr(void) {
-    return (link == LINK_UP) ? ip4_addr_get_u32(netif_ip4_gw(&ppp_netif)) : 0;
+    return (link_state == LINK_UP) ? ip4_addr_get_u32(netif_ip4_gw(&ppp_netif)) : 0;
 }
 
 uint32_t net_dns_server(int n) {
@@ -325,7 +326,7 @@ int net_resolve(const char *name, uint32_t *addr, uint32_t timeout_ms) {
     if (net_addr_parse(name, addr) == NET_OK) {
         return NET_OK;
     }
-    if (link != LINK_UP) {
+    if (link_state != LINK_UP) {
         return NET_ELINK;
     }
 
@@ -345,7 +346,7 @@ int net_resolve(const char *name, uint32_t *addr, uint32_t timeout_ms) {
     start = net_port_ms();
     while (!dns_wait.done) {
         net_poll();
-        if (link != LINK_UP) {
+        if (link_state != LINK_UP) {
             return NET_ELINK;
         }
         if (expired(start, timeout_ms)) {
@@ -412,7 +413,7 @@ int net_ping(uint32_t addr, uint16_t seq, uint16_t size, uint32_t timeout_ms,
     uint32_t start;
     int result;
 
-    if (link != LINK_UP) {
+    if (link_state != LINK_UP) {
         return NET_ELINK;
     }
     if (size > PING_MAX) {
@@ -451,7 +452,7 @@ int net_ping(uint32_t addr, uint16_t seq, uint16_t size, uint32_t timeout_ms,
     pbuf_free(p);
 
     result = NET_ETIMEDOUT;
-    while (link == LINK_UP) {
+    while (link_state == LINK_UP) {
         net_poll();
         if (ping_wait.got) {
             if (rtt_ms != NULL) {
@@ -468,7 +469,7 @@ int net_ping(uint32_t addr, uint16_t seq, uint16_t size, uint32_t timeout_ms,
         }
         net_port_idle();
     }
-    if (link != LINK_UP) {
+    if (link_state != LINK_UP) {
         result = NET_ELINK;
     }
 
@@ -561,7 +562,7 @@ net_sock_t *net_connect(uint32_t addr, uint16_t port, uint32_t timeout_ms, int *
     if (err == NULL) {
         err = &dummy;
     }
-    if (link != LINK_UP) {
+    if (link_state != LINK_UP) {
         *err = NET_ELINK;
         return NULL;
     }
@@ -593,7 +594,7 @@ net_sock_t *net_connect(uint32_t addr, uint16_t port, uint32_t timeout_ms, int *
     start = net_port_ms();
     while (!s->connected && (s->error == NET_OK)) {
         net_poll();
-        if (link != LINK_UP) {
+        if (link_state != LINK_UP) {
             s->error = NET_ELINK;
             break;
         }
@@ -655,7 +656,7 @@ int net_send(net_sock_t *s, const void *data, size_t len, uint32_t timeout_ms) {
         if ((room == 0) || (tcp_sndqueuelen(s->pcb) >= TCP_SND_QUEUELEN)) {
             /* Wait for some to be acknowledged */
             net_poll();
-            if (link != LINK_UP) {
+            if (link_state != LINK_UP) {
                 return (sent > 0) ? (int)sent : NET_ELINK;
             }
             if (expired(start, timeout_ms)) {
@@ -708,7 +709,7 @@ int net_recv(net_sock_t *s, void *buf, size_t len, uint32_t timeout_ms) {
             return s->error;
         }
         net_poll();
-        if ((s->rx == NULL) && (link != LINK_UP)) {
+        if ((s->rx == NULL) && (link_state != LINK_UP)) {
             return NET_ELINK;
         }
         if ((s->rx == NULL) && expired(start, timeout_ms)) {
@@ -748,6 +749,147 @@ void net_close(net_sock_t *s) {
     }
     free(s);
     net_poll();
+}
+
+/* ------------------------------------------------------------------------ */
+/* UDP                                                                      */
+/* ------------------------------------------------------------------------ */
+
+#define UDP_QUEUE   4           /* datagrams kept until read; more are dropped */
+
+struct net_udp {
+    struct udp_pcb *pcb;
+    struct {
+        struct pbuf *p;
+        uint32_t addr;
+        uint16_t port;
+    } queue[UDP_QUEUE];
+    int head, count;
+};
+
+static void udp_recv_cb(void *arg, struct udp_pcb *pcb, struct pbuf *p, const ip_addr_t *addr, u16_t port) {
+    net_udp_t *u = (net_udp_t *)arg;
+    int slot;
+
+    (void)pcb;
+    if (u->count == UDP_QUEUE) {
+        pbuf_free(p);           /* (UDP may lose datagrams anyway) */
+        return;
+    }
+    slot = (u->head + u->count) % UDP_QUEUE;
+    u->queue[slot].p = p;
+    u->queue[slot].addr = ip4_addr_get_u32(ip_2_ip4(addr));
+    u->queue[slot].port = port;
+    u->count++;
+}
+
+net_udp_t *net_udp_open(uint16_t local_port, int *err) {
+    net_udp_t *u;
+    int dummy;
+
+    if (err == NULL) {
+        err = &dummy;
+    }
+    if (link_state != LINK_UP) {
+        *err = NET_ELINK;
+        return NULL;
+    }
+    u = (net_udp_t *)calloc(1, sizeof(net_udp_t));
+    if (u == NULL) {
+        *err = NET_ENOMEM;
+        return NULL;
+    }
+    u->pcb = udp_new_ip_type(IPADDR_TYPE_V4);
+    if (u->pcb == NULL) {
+        free(u);
+        *err = NET_ENOMEM;
+        return NULL;
+    }
+    if (udp_bind(u->pcb, IP_ADDR_ANY, local_port) != ERR_OK) {
+        udp_remove(u->pcb);
+        free(u);
+        *err = NET_EINVAL;
+        return NULL;
+    }
+    udp_recv(u->pcb, udp_recv_cb, u);
+    *err = NET_OK;
+    return u;
+}
+
+int net_udp_sendto(net_udp_t *u, uint32_t addr, uint16_t port, const void *data, size_t len) {
+    struct pbuf *p;
+    ip_addr_t dest;
+    err_t e;
+
+    if ((u == NULL) || (len > NET_UDP_MAX)) {
+        return NET_EINVAL;
+    }
+    if (link_state != LINK_UP) {
+        return NET_ELINK;
+    }
+    p = pbuf_alloc(PBUF_TRANSPORT, (u16_t)len, PBUF_RAM);
+    if (p == NULL) {
+        return NET_ENOMEM;
+    }
+    memcpy(p->payload, data, len);
+    ip_addr_set_ip4_u32(&dest, addr);
+    e = udp_sendto(u->pcb, p, &dest, port);
+    pbuf_free(p);
+    net_poll();
+    return (e == ERR_OK) ? (int)len : from_lwip(e);
+}
+
+int net_udp_recvfrom(net_udp_t *u, void *buf, size_t len, uint32_t *addr, uint16_t *port,
+                     uint32_t timeout_ms) {
+    const uint32_t start = net_port_ms();
+    struct pbuf *p;
+    u16_t n;
+
+    if (u == NULL) {
+        return NET_EINVAL;
+    }
+    while (u->count == 0) {
+        net_poll();
+        if ((u->count == 0) && (link_state != LINK_UP)) {
+            return NET_ELINK;
+        }
+        if ((u->count == 0) && expired(start, timeout_ms)) {
+            return NET_ETIMEDOUT;
+        }
+        if (u->count == 0) {
+            net_port_idle();
+        }
+    }
+
+    p = u->queue[u->head].p;
+    if (addr != NULL) {
+        *addr = u->queue[u->head].addr;
+    }
+    if (port != NULL) {
+        *port = u->queue[u->head].port;
+    }
+    u->head = (u->head + 1) % UDP_QUEUE;
+    u->count--;
+
+    if (len > 0xffff) {
+        len = 0xffff;
+    }
+    n = pbuf_copy_partial(p, buf, (u16_t)len, 0);
+    pbuf_free(p);
+    return (int)n;
+}
+
+void net_udp_close(net_udp_t *u) {
+    if (u == NULL) {
+        return;
+    }
+    udp_remove(u->pcb);
+    while (u->count > 0) {
+        pbuf_free(u->queue[u->head].p);
+        u->head = (u->head + 1) % UDP_QUEUE;
+        u->count--;
+    }
+    free(u);
 }
 
 /* ------------------------------------------------------------------------ */
