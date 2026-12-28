@@ -39,6 +39,9 @@ SOFTWARE.
  *                     $800000-$BFFFFF  I/O         not cached
  *                     $C00000-$FFFFFF  ROM         cached
  *     $10xxxxxx  -> level B: RAM bank 1            cached where fitted
+ *                  (with the CPLD's MEM_MAP 1 that block starts with bank
+ *                  0 seen again, which isn't cached: a write through one
+ *                  address would leave a stale copy cached at the other)
  *     the rest   one descriptor for the 16MB       not cached
  *
  * The memory the board has is mapped a page at a time, as an OS does.
@@ -106,6 +109,7 @@ static int cached_areas = CACHE_ALL;
 static void build_tables(int areas) {
     const bool_t ram = (areas & CACHE_RAM) ? YES : NO;
     const bool_t rom = (areas & CACHE_ROM) ? YES : NO;
+    const uint32_t bank1_from = ram_high_base - RAM_HIGH_BASE;     // (0 unless MEM_MAP 1)
 
     // Everything but $00xxxxxx and $10xxxxxx: one descriptor each, not cached
     for (uint32_t i = 0; i < 256; i++) {
@@ -126,7 +130,8 @@ static void build_tables(int areas) {
             cached = rom;
         }
         table_b[i] = page(addr, cached);
-        table_b1[i] = page(RAM_HIGH_BASE + addr, ((addr < ram_high_size) && ram) ? YES : NO);
+        table_b1[i] = page(RAM_HIGH_BASE + addr,
+                           ((addr >= bank1_from) && (addr < bank1_from + ram_high_size) && ram) ? YES : NO);
     }
 
     table_a[0] = (uint32_t)table_b | DESC_U | DT_TABLE4;
@@ -192,8 +197,8 @@ static void read_twice(uint32_t addr, uint32_t *first, uint32_t *second) {
 }
 
 void mmu_check(void) {
-    static const struct { const char *name; uint32_t base; } areas[] = {
-        {"RAM", 0x000000}, {"ROM", 0xc00000}, {"RAM bank 1", RAM_HIGH_BASE},
+    const struct { const char *name; uint32_t base; } areas[] = {
+        {"RAM", 0x000000}, {"ROM", 0xc00000}, {"RAM bank 1", ram_high_base},
     };
     uint32_t sizes[3];
     int bad = 0;

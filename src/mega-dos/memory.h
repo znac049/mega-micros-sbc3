@@ -26,7 +26,13 @@ SOFTWARE.
 
 
 #define RAM_LOW_BASE        0x00000000
-#define RAM_HIGH_BASE       0x10000000      // bank 1, as decoded by the CPLD (A28)
+/*
+ * The high RAM area, at A28. With the CPLD's MEM_MAP 0 it's bank 1. With
+ * MEM_MAP 1 it's one block of both banks: bank 0 (the same RAM as at 0),
+ * then bank 1 straight after it. size_ram() finds out which, and sets
+ * ram_high_base to where bank 1 really is.
+ */
+#define RAM_HIGH_BASE       0x10000000
 #define RAM_AREA_MAX        EIGHT_MEG
 
 /*

@@ -41,7 +41,7 @@ SOFTWARE.
 
 static int major = 0;
 static int minor = 7;
-static int MAGIC_BUILD_NUMBER = 223;
+static int MAGIC_BUILD_NUMBER = 224;
 
 
 uint32_t ram_low_size;
@@ -229,9 +229,16 @@ static void pr_banner(void) {
 
     if (ram_high_size != 0) {
         snprintf(tmp_str, sizeof(tmp_str), "%dMB RAM detected (Bank 1)", (ram_high_size)/ONE_MEG);
-        pr_info(tmp_str, RAM_HIGH_BASE, RAM_HIGH_BASE + ram_high_size-1, NO);
-        bank1_test = test_ram(RAM_HIGH_BASE, RAM_HIGH_BASE + ram_high_size-1);
+        pr_info(tmp_str, ram_high_base, ram_high_base + ram_high_size-1, NO);
+        bank1_test = test_ram(ram_high_base, ram_high_base + ram_high_size-1);
         // printk("\n");
+
+        // The CPLD's MEM_MAP 1: both banks, one after the other (bank 0 is at 0 too)
+        if (ram_block) {
+            snprintf(tmp_str, sizeof(tmp_str), "%dMB RAM block (Banks 0+1)",
+                     (ram_high_base - RAM_HIGH_BASE + ram_high_size)/ONE_MEG);
+            pr_info(tmp_str, RAM_HIGH_BASE, ram_high_base + ram_high_size-1, NO);
+        }
     }
 
     // PI/T
@@ -328,7 +335,7 @@ int bios_ram_bank(int bank, uint32_t *base, uint32_t *size) {
             return OK;
 
         case 1:
-            *base = RAM_HIGH_BASE;
+            *base = ram_high_base;
             *size = (bank1_test == OK)?ram_high_size:0;
             return OK;
 
@@ -480,7 +487,7 @@ void setup(void) {
      */
     if (ram_high_size != 0) {
         if (bank1_test == OK) {
-            heap_add_region(RAM_HIGH_BASE, RAM_HIGH_BASE + ram_high_size - 1);
+            heap_add_region(ram_high_base, ram_high_base + ram_high_size - 1);
         }
         else {
             printk("Bank 1 failed its test: not using it\n");

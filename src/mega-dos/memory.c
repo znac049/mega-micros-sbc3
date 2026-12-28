@@ -247,21 +247,61 @@ static int is_alias_of_low(uint32_t base) {
 }
 
 /*
- * Size both RAM areas. Either pointer may be NULL.
+ * Where bank 1 is, and whether the banks are one block (see memory.h),
+ * as size_ram() last found
+ */
+uint32_t ram_high_base = RAM_HIGH_BASE;
+bool_t ram_block = NO;
+
+/*
+ * Size both RAM areas: bank 0 at 0 into *low_size, bank 1 into *high_size
+ * (and where it is into ram_high_base). Either pointer may be NULL.
+ *
+ * The CPLD has two memory maps (its MEM_MAP):
+ *
+ *   0   bank 0 at 0, bank 1 at $10000000
+ *   1   bank 0 at $10000000 with bank 1 straight after it, one block; and
+ *       bank 0 at 0 as well
+ *
+ * Either way the area at $10000000 may be bank 0 seen again: in map 1,
+ * and also when the glue logic ignores the upper address lines (the
+ * original CPLD, or ours built with 2MB banks and map 0). So when it is,
+ * look for bank 1 after it, as long as bank 0. Map 1 has bank 1 there;
+ * in the others that address is bank 0 again, or nothing.
  */
 void size_ram(uint32_t *low_size, uint32_t *high_size) {
+    uint32_t low = size_ram_area(RAM_LOW_BASE);
+    uint32_t high;
+
+    ram_high_base = RAM_HIGH_BASE;
+    ram_block = NO;
+
     if (low_size != NULL) {
-        *low_size = size_ram_area(RAM_LOW_BASE);
+        *low_size = low;
+    }
+    if (high_size == NULL) {
+        return;
     }
 
-    if (high_size != NULL) {
-        *high_size = size_ram_area(RAM_HIGH_BASE);
+    high = size_ram_area(RAM_HIGH_BASE);
 
-        // Don't count bank 0 twice if the high area is just a repeat of it
-        if ((*high_size != 0) && is_alias_of_low(RAM_HIGH_BASE)) {
-            *high_size = 0;
+    if ((high != 0) && is_alias_of_low(RAM_HIGH_BASE)) {
+        // Bank 0 again: don't count it twice. Is bank 1 after it?
+        const uint32_t next = RAM_HIGH_BASE + low;
+
+        high = 0;
+        if (low != 0) {
+            const uint32_t next_size = size_ram_area(next);
+
+            if ((next_size != 0) && !is_alias_of_low(next)) {
+                ram_block = YES;
+                ram_high_base = next;
+                high = next_size;
+            }
         }
     }
+
+    *high_size = high;
 }
 
 /*

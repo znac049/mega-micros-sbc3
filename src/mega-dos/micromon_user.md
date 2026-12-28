@@ -203,7 +203,7 @@ mmu [ on | off ]
 #### Details
 Turns the 68030's data cache on or off, or on its own says whether it's on, and whether the MMU is. It's off at startup.
 
-The data cache mustn't hold the I/O devices' registers, from $800000 to $BFFFFF (the ACRTC, DUART, CF, PI/T, ...), or a program reading a status register would see an old value. So **dcache on** first turns on the MMU, with page tables that map every address to itself (nothing moves) and mark that area, and every address outside the RAM and ROM, as not to be cached. RAM ($000000-$7FFFFF, and $10000000 up if bank 1 is fitted) and the ROM ($C00000-$FFFFFF) are cached. **dcache off** turns both off again.
+The data cache mustn't hold the I/O devices' registers, from $800000 to $BFFFFF (the ACRTC, DUART, CF, PI/T, ...), or a program reading a status register would see an old value. So **dcache on** first turns on the MMU, with page tables that map every address to itself (nothing moves) and mark that area, and every address outside the RAM and ROM, as not to be cached. RAM ($000000-$7FFFFF, and bank 1 if it's fitted) and the ROM ($C00000-$FFFFFF) are cached. With the CPLD's memory map 1, bank 0's second appearance at $10000000 isn't cached, as a write through one address would leave a stale copy cached at the other. **dcache off** turns both off again.
 
 To find what's wrong if it misbehaves, **dcache on ram** caches only the RAM, and **dcache on rom** only the ROM; **mmu on** and **mmu off** turn the MMU on and off by itself, with the same tables but the data cache left as it is (off, unless it's on).
 
@@ -978,6 +978,8 @@ Waits until everything written to serial **port** has been sent, and returns 0. 
 `int ram_bank(int bank, uint32_t *base, uint32_t *size)`
 
 Stores where RAM **bank** (0 or 1) starts in **\*base**, and how much usable RAM it has in **\*size**. A bank that isn't fitted, or that failed its test at boot, has a size of 0. Any other bank number fails (EINVAL).
+
+Bank 0 is always at 0. Where bank 1 is depends on the CPLD's memory map (`MEM_MAP` in `firmware/cpld/sbc3_glue.v`), which Mega-DOS finds at boot: with map 0 it's at $10000000; with map 1 it's straight after bank 0's second appearance at $10000000, so $10800000 with 8MB banks. In map 1 the two banks are one block from $10000000, the first part of which is the same RAM as at 0: don't use both addresses as different memory.
 
 #### 23: BIOS_REALLOC - resize memory
 `void *realloc(void *pointer, size_t size, pid_t pid)`

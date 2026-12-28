@@ -87,6 +87,8 @@ extern char program_name[PATH_MAX];
 extern uint32_t ram_end;
 extern uint32_t ram_low_size;
 extern uint32_t ram_high_size;
+extern uint32_t ram_high_base;      // where bank 1 is (memory.c)
+extern bool_t ram_block;            // the CPLD's MEM_MAP 1: banks 0 and 1 as one block at RAM_HIGH_BASE
 
 extern bool_t duart_present;
 extern bool_t pit_present;
