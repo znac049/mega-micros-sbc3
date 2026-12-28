@@ -6,14 +6,14 @@ This is a Verilog replacement for the glue CPLD on the Mega-Micros 68030 SBC-3B3
 |---|---|
 | `sbc3_glue.v` | The design. All tunable choices are parameters at the top |
 | `sbc3_glue.qsf`, `sbc3_glue.qpf` | Quartus II project, with your pin allocation |
-| `sbc3_glue_tb.v` | Icarus Verilog testbench (35 checks) |
+| `sbc3_glue_tb.v` | Icarus Verilog testbench, for either memory map (`-DMEM_MAP=1`) |
 | `sbc3_glue.sdc` | Timing constraint (the 40 MHz clock), so Quartus reports real delays |
 
 ## Building
 
 - **MAX 7000S:** use Quartus II **13.0sp1**, the last Quartus version that supports this family (Web Edition is free). Open `sbc3_glue.qpf` and compile. Set `DEVICE` in the `.qsf` to your chip's speed grade first (`EPM7128SLC84-15`, `-10`, `-7`…).
 - **Programming:** program the chip in-circuit through CN6 (JTAG) with the `.pof` file and a USB-Blaster.
-- **Simulation:** `iverilog -g2012 -o tb sbc3_glue_tb.v sbc3_glue.v && vvp tb`.
+- **Simulation:** `iverilog -g2012 -o tb sbc3_glue_tb.v sbc3_glue.v && vvp tb`, and for the other memory map, the same with `-DMEM_MAP=1`.
 
 The design uses about 22 flip-flops plus roughly 40 output functions, well within the 128 macrocells.
 
@@ -30,7 +30,24 @@ The design uses about 22 flip-flops plus roughly 40 output functions, well withi
 | CPU space, IACK | backplane; level 1 → /B24 (PI/T TIACK), level 2 → /B25 (68681 /IACK) | 16-bit | /DTACK with the vector |
 | CPU space, other | e.g. FPU cycles | | immediate bus error, so FPU instructions take the F-line trap |
 
-The table shows the default 2 MB banks (`RAM_BANK_BIT = 21`); with 1Mx8 SRAMs each bank is 4 MB (`RAM_BANK_BIT = 22`).
+The table shows 2 MB banks (`RAM_MB = 2`). The design's default is 8 MB banks (`RAM_MB = 8`, 2Mx8 SRAMs), and where the banks go is set by `MEM_MAP`:
+
+| `MEM_MAP` | 8 MB banks | 2 MB banks |
+|---|---|---|
+| 0 (default: as before) | bank 0 $000000–$7FFFFF; bank 1 $10000000–$107FFFFF | bank 0 $000000–$1FFFFF; bank 1 $200000–$3FFFFF |
+| 1 | bank 0 $10000000–$107FFFFF, bank 1 $10800000–$10FFFFFF: one 16 MB block; bank 0 also at $000000–$7FFFFF | bank 0 $10000000–$101FFFFF, bank 1 $10200000–$103FFFFF: one 4 MB block; bank 0 also at $000000–$1FFFFF ($200000–$3FFFFF bus-errors) |
+
+### Choosing the memory map
+
+`MEM_MAP` is a parameter at the top of `sbc3_glue.v`. Set it to 1 for the single block, or leave it at 0 for the map that's known to work, then recompile. Nothing else changes: the pins, the timing and the rest of the map are the same.
+
+With `MEM_MAP = 1`, bank 0 appears twice: at 0, where the reset vectors and the monitor's low memory are, and at the start of the block at $10000000. It is the same RAM in both places. Software must take that into account:
+
+- **Don't treat $10000000 as a separate bank.** Mega-DOS currently sizes and tests "bank 1" at $10000000 (`RAM_HIGH_BASE` in `memory.h`). With `MEM_MAP = 1` that's bank 0's second appearance. Testing it as bank 1 would overwrite the vectors and everything else in low RAM, so Mega-DOS needs updating for the new map before you boot it.
+- **Use either address, but not as two different memories.** `$10001000` and `$001000` are the same long word.
+- **The second bank starts at $10800000** (or $10200000 with 2 MB banks), straight after the first, so the block runs continuously from $10000000. The 68030 splits a long word that crosses the edge into two bus cycles itself, so no special handling is needed there.
+
+`sbc3_glue_tb.v` checks both maps: `iverilog -g2012 -DMEM_MAP=1 -o tb1 sbc3_glue_tb.v sbc3_glue.v && vvp tb1`.
 
 - **Reset overlay:** after reset, reads from RAM space come from the ROM, so the 68030 fetches its reset vectors there. The first access to $C00000–$FFFFFF ends the overlay. Writes always go to RAM.
 - **Unused space:** with `FULL_DECODE = 1`, any address with A31–A24 ≠ 0 bus-errors.

@@ -1,8 +1,13 @@
 // sbc3_glue_tb.v - Icarus Verilog testbench for sbc3_glue.v
 //   iverilog -g2012 -o tb sbc3_glue_tb.v sbc3_glue.v && vvp tb
+// and for the other memory map (MEM_MAP = 1):
+//   iverilog -g2012 -DMEM_MAP=1 -o tb1 sbc3_glue_tb.v sbc3_glue.v && vvp tb1
 // Runs 68030-style bus cycles against the glue logic and checks the
 // chip selects, strobes, termination and wait states.
 `timescale 1ns/1ps
+`ifndef MEM_MAP
+`define MEM_MAP 0
+`endif
 module sbc3_glue_tb;
     reg         clk2 = 0;
     always #12.5 clk2 = ~clk2;               // 40 MHz
@@ -24,7 +29,7 @@ module sbc3_glue_tb;
 
     // /VPA is turned on here (the board leaves it off) so the 6800-style
     // cycle can be tested; everything else uses the design's defaults.
-    sbc3_glue #(.USE_VPA(1)) dut (
+    sbc3_glue #(.USE_VPA(1), .MEM_MAP(`MEM_MAP)) dut (
         .clk2(clk2), .reset_n(reset_n), .as1_n(as1_n), .rw3(rw3),
         .siz(siz), .fc(fc), .a_hi(addr[31:16]), .a_lo(addr[3:0]),
         .sel_n(sel_n), .irq_n(irq_n), .dtack_n(dtack_n), .vpa_n(vpa_n),
@@ -136,6 +141,8 @@ module sbc3_glue_tb;
         check(rom_seen && !oe0_seen && term == 2, "overlay: read at 0 goes to ROM, 16-bit");
         cycle(32'h00000004, 3'b110, 2'b00, 1);
         check(rom_seen && term == 2, "overlay: read at 4 goes to ROM");
+        cycle(32'h10000000, 3'b101, 2'b00, 1);
+        check(!rom_seen && term == 3, "overlay: $10000000 is RAM (only the low map is overlaid)");
         // First ROM-space access clears it.
         cycle(32'h00C00008, 3'b110, 2'b10, 1);
         check(rom_seen && term == 2 && clocks == 1 + dut.ROM_WAIT,
@@ -163,13 +170,42 @@ module sbc3_glue_tb;
         check(we_seen0 == 4'b0001, "misaligned word at +3: WE0");
         cycle(32'h00200000, 3'b101, 2'b00, 0);
         check(we_seen0 == 4'b1111 && we_seen1 == 0, "$200000: bank 0 (8 MB banks)");
-        cycle(32'h10000000, 3'b101, 2'b00, 0);
-        check(we_seen1 == 4'b1111 && we_seen0 == 0, "$10000000: bank 1");
-        check(!we_with_ds, "bank 1 write: /WE has ended before DSACK is seen");
-        cycle(32'h10800000, 3'b101, 2'b00, 1);
-        check(term == 1, "$10800000: bus error (above bank 1)");
+        cycle(32'h007FFFFC, 3'b101, 2'b00, 0);
+        check(we_seen0 == 4'b1111 && we_seen1 == 0, "$7FFFFC: bank 0, its top");
         cycle(32'h01000000, 3'b101, 2'b00, 1);
         check(oe0_seen && term == 3, "$01000000: bank 0 again (A31-A24 ignored)");
+        if (`MEM_MAP == 0) begin
+            $display("(MEM_MAP 0: bank 1 at $10000000)");
+            cycle(32'h10000000, 3'b101, 2'b00, 0);
+            check(we_seen1 == 4'b1111 && we_seen0 == 0, "$10000000: bank 1");
+            check(!we_with_ds, "bank 1 write: /WE has ended before DSACK is seen");
+            cycle(32'h107FFFFC, 3'b101, 2'b00, 1);
+            check(oe1_seen && !oe0_seen && term == 3, "$107FFFFC: bank 1, its top");
+            cycle(32'h10800000, 3'b101, 2'b00, 1);
+            check(term == 1, "$10800000: bus error (above bank 1)");
+        end else begin
+            $display("(MEM_MAP 1: bank 0 at $10000000, bank 1 after it; bank 0 also at 0)");
+            cycle(32'h10000000, 3'b101, 2'b00, 0);
+            check(we_seen0 == 4'b1111 && we_seen1 == 0, "$10000000: bank 0 (the same RAM as at 0)");
+            check(!we_with_ds, "$10000000 write: /WE has ended before DSACK is seen");
+            cycle(32'h10001234, 3'b101, 2'b00, 1);
+            check(oe0_seen && !oe1_seen && term == 3 && clocks == 1 + dut.RAM_WAIT,
+                  "$10001234 read: bank 0, RAM_WAIT wait states");
+            cycle(32'h107FFFFC, 3'b101, 2'b00, 0);
+            check(we_seen0 == 4'b1111 && we_seen1 == 0, "$107FFFFC: bank 0, its top");
+            cycle(32'h10800000, 3'b101, 2'b00, 0);
+            check(we_seen1 == 4'b1111 && we_seen0 == 0, "$10800000: bank 1, straight after bank 0");
+            check(!we_with_ds, "bank 1 write: /WE has ended before DSACK is seen");
+            cycle(32'h10800001, 3'b101, 2'b01, 0);
+            check(we_seen1 == 4'b0100 && we_seen0 == 0, "$10800001 byte write: bank 1, WE2 only");
+            cycle(32'h10FFFFFC, 3'b101, 2'b00, 1);
+            check(oe1_seen && !oe0_seen && term == 3, "$10FFFFFC: bank 1, its top");
+            cycle(32'h107FFFFE, 3'b101, 2'b00, 1);
+            check(oe0_seen && !oe1_seen && term == 3,
+                  "long at $107FFFFE: bank 0 (the CPU splits it at the bank edge itself)");
+            cycle(32'h11000000, 3'b101, 2'b00, 1);
+            check(oe0_seen && !oe1_seen && term == 3, "$11000000: bank 0, in the repeating 16 MB map");
+        end
 
         // Back-to-back RAM cycles with /AS high for only 5 ns, between
         // clock edges: the second must still wait its full count.

@@ -8,9 +8,16 @@
 //
 // What it does
 //   * Address decoding (A31-A24 ignored unless FULL_DECODE = 1):
-//       RAM: two 32-bit banks of four byte-wide SRAMs (RAM_MB):
-//         2 MB banks:    bank 0 $000000-$1FFFFF, bank 1 $200000-$3FFFFF
-//         8 MB banks:    bank 0 $000000-$7FFFFF, bank 1 $10000000-$107FFFFF
+//       RAM: two 32-bit banks of four byte-wide SRAMs (RAM_MB), placed
+//       as MEM_MAP says:
+//         MEM_MAP 0 (as before):
+//           2 MB banks:  bank 0 $000000-$1FFFFF, bank 1 $200000-$3FFFFF
+//           8 MB banks:  bank 0 $000000-$7FFFFF, bank 1 $10000000-$107FFFFF
+//         MEM_MAP 1 (one block at $10000000, bank 0 also at 0):
+//           2 MB banks:  bank 0 $10000000-$101FFFFF and $000000-$1FFFFF,
+//                        bank 1 $10200000-$103FFFFF
+//           8 MB banks:  bank 0 $10000000-$107FFFFF and $000000-$7FFFFF,
+//                        bank 1 $10800000-$10FFFFFF
 //       $800000-$BFFFFF  I/O: 68000-style cycle on the backplane, ended
 //                        by /DTACK (or /VPA for a 6800-style cycle);
 //                        $AD0000-$ADFFFF also selects the on-board 68681,
@@ -76,6 +83,16 @@ module sbc3_glue #(
     //   8: 2Mx8 SRAMs (AS6C16008).  Bank 0 $000000-$7FFFFF, bank 1
     //      $10000000-$107FFFFF; $10800000-$10FFFFFF bus-errors.
     parameter RAM_MB       = 8,
+    // Where the RAM banks are (see the header):
+    //   0: as before (the design known to work): bank 0 at 0, and bank 1
+    //      after it (2 MB banks) or at $10000000 (8 MB banks).
+    //   1: bank 0 at $10000000 with bank 1 straight after it, one block
+    //      of 4 or 16 MB; bank 0 also at 0, where the reset vectors and
+    //      the monitor's low memory are, so it's the same RAM both places.
+    //      With 2 MB banks, $200000-$3FFFFF then bus-errors.
+    //      (Software that sizes or tests "bank 1" at $10000000 must know:
+    //      the first part of that block is bank 0, already in use at 0.)
+    parameter MEM_MAP      = 0,
     // Default 0, as on the original board: the V2.05 monitor keeps a tag
     // in the top byte of some ROM pointers (e.g. its TRAP #14 table at
     // $FEC0403A), which only work if A31-A24 are ignored.
@@ -176,22 +193,32 @@ module sbc3_glue #(
     wire        iack     = cpuspace && (a_hi[19:16] == 4'hF);
     wire [2:0]  level    = a_lo[3:1];
     localparam  BIG      = (RAM_MB == 8);
-    // $10xxxxxx: 8 MB bank 1 (A23 must be 0).
-    wire        hi_bank1 = BIG && (a_hi[31:24] == 8'h10);
-    wire        hi_ok    = FULL_DECODE ? (a_hi[31:24] == 8'h00) : !hi_bank1;
+    localparam  BLOCK    = (MEM_MAP == 1);
+    // $10xxxxxx: RAM there, if any: 8 MB bank 1 (MEM_MAP 0), or the block
+    // of both banks (MEM_MAP 1).  It isn't part of the repeating 16 MB map.
+    wire        hi_10    = (BIG || BLOCK) && (a_hi[31:24] == 8'h10);
+    wire        hi_ok    = FULL_DECODE ? (a_hi[31:24] == 8'h00) : !hi_10;
     wire [1:0]  region   = a_hi[23:22];      // 0,1 RAM  2 I/O  3 ROM
 
     reg         overlay;                     // ROM at 0 after reset
     reg         dbg_berr_n;
 
     wire ram_space = hi_ok && !cpuspace && !region[1];
-    wire bank1_8mb = hi_bank1 && !cpuspace && !a_hi[23];
-    wire ram_hole  = BIG ? 1'b0 : a_hi[22];
-    wire ram_bank  = BIG ? bank1_8mb : a_hi[21];
+    // The RAM at $10xxxxxx: MEM_MAP 0, 8 MB bank 1 (A23 = 0); MEM_MAP 1,
+    // both banks, bank 1 above bank 0: all 16 MB with 8 MB banks, or 4 MB
+    // (A23-A22 = 0) with 2 MB ones.
+    wire hi_ram    = hi_10 && !cpuspace &&
+                     (BLOCK ? (BIG ? 1'b1 : (a_hi[23:22] == 2'b00)) : !a_hi[23]);
+    wire hi_bank   = BLOCK ? (BIG ? a_hi[23] : a_hi[21]) : 1'b1;
+    // Below $800000: bank 0 (and, MEM_MAP 0 with 2 MB banks, bank 1).
+    // MEM_MAP 1 has only bank 0 there, so with 2 MB banks the rest of the
+    // first 8 MB is a hole.
+    wire ram_hole  = BIG ? 1'b0 : (BLOCK ? (a_hi[22] || a_hi[21]) : a_hi[22]);
+    wire ram_bank  = hi_ram ? hi_bank : (BLOCK ? 1'b0 : (BIG ? 1'b0 : a_hi[21]));
 
     wire t_rom   = hi_ok && !cpuspace && ((region == 2'b11) ||
                                           (overlay && !region[1] && rd));
-    wire t_ram   = ((ram_space && !ram_hole) || bank1_8mb) && !t_rom;
+    wire t_ram   = ((ram_space && !ram_hole) || hi_ram) && !t_rom;
     wire t_duart = hi_ok && !cpuspace && (region == 2'b10) &&
                    (a_hi[21:16] == 6'h2D);          // $AD0000-$ADFFFF
     wire t_bus   = (hi_ok && !cpuspace && (region == 2'b10)) || iack;
