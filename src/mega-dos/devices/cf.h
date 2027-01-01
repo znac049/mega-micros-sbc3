@@ -75,6 +75,7 @@ SOFTWARE.
 #define CF_DRIVE_SLAVE			1
 
 #define CF_SECTOR_SIZE			512
+#define CF_MAX_SECTORS			256     // the most one command can read
 
 #define CF_DELAY(x)		{ for (int delay = 0; delay < (x); delay++) { __asm volatile(""); } }
 /* At least 400nS: each CF register read is one full bus cycle */
@@ -131,6 +132,7 @@ uint8_t cf_bus_device(uint8_t drive_num);
 bool_t cf_wait_card_ready(uint8_t drive_num, uint32_t timeout_ms);
 int cf_standby(uint8_t drive_num);
 int cf_read(uint8_t drive_num, uint32_t sector, uint8_t *buffer);
+int cf_read_sectors(uint8_t drive_num, uint32_t sector, uint32_t count, uint8_t *buffer);
 int cf_write(uint8_t drive_num, uint32_t sector, const uint8_t *buffer);
 int cf_identify(uint8_t drive_num, cf_info_t *info);
 uint8_t cf_drive_ready(uint8_t drive_num);

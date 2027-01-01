@@ -219,9 +219,15 @@ int ext2_open(vfile_t *file, const char *name, int flags, vfile_t *cwd) {
     return OK;
 }
 
+/*
+ * Read from the next block on: as many whole blocks as fit in count and
+ * follow each other on the disk, but at least one. Returns how many bytes
+ * that was.
+ */
 int ext2_read(vfile_t *file, char *buff, size_t count) {
     ext2_file_t *filep = &file->private.data.ext2_file_inf;
     uint32_t block_num;
+    int num_blocks = 1;
 
     // kprintf("ext2_read: request to read %d bytes into buffer @ 0x%08x\n", count, buff);
     // kprintf("ext2_read: file size=%d, pos=%d\n", file->size, file->position);
@@ -242,13 +248,24 @@ int ext2_read(vfile_t *file, char *buff, size_t count) {
         memset(buff, 0, BLOCK_DEVICE_BLOCK_SIZE);
     }
     else {
-        if (ext2_read_block(file->mp, block_num, (uint8_t *)buff) == NOT_OK) {
+        int max_blocks = count / BLOCK_DEVICE_BLOCK_SIZE;
+
+        while (num_blocks < max_blocks) {
+            if (ext2_get_next_block_num(&filep->bf) != block_num + num_blocks) {
+                filep->bf.next_block--;         // for next time
+                break;
+            }
+            num_blocks++;
+        }
+
+        if (ext2_read_blocks(file->mp, block_num, num_blocks, (uint8_t *)buff) != num_blocks) {
+            filep->bf.next_block -= num_blocks;
             kprintf("ext2_read: failed to read block %d\n", block_num);
             return NOT_OK;
         }
     }
 
-    return BLOCK_DEVICE_BLOCK_SIZE;
+    return num_blocks * BLOCK_DEVICE_BLOCK_SIZE;
 }
 
 int ext2_close(vfile_t *file) {

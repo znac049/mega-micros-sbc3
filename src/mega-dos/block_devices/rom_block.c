@@ -118,6 +118,7 @@ int create_rom_dev(block_device_t *dev) {
     dev->finish = rom_dev_finish;
 
     dev->read_block = rom_dev_read_block;
+    dev->read_sectors = NULL;
     dev->write_block = NULL;            // Doh - can't write to the ROM
 
     strcpy(dev->name, "rom0");

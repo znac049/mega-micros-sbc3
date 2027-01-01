@@ -995,13 +995,26 @@ int bios_read(int fd, char *buff, size_t num_bytes) {
         return NOT_OK;
     }
 
-    available = file->count - file->index;
-
     if (file->ateof == YES) {
         // printk("bios_read: already at EOF\n");
         return 0;
     }
-            
+
+    /*
+     * No further than the end of the file. (Trimming what was read
+     * afterwards would leave index not matching position, and then a seek
+     * back to what's in the buffer finds the wrong part of it.)
+     */
+    if (file->position >= (off_t)file->size) {
+        file->ateof = YES;
+        return 0;
+    }
+    if (num_bytes > (size_t)(file->size - file->position)) {
+        num_bytes = file->size - file->position;
+    }
+
+    available = file->count - file->index;
+
     if (available <= 0) {
         // Buffer is empty - ask the lower layer for more
 
@@ -1010,6 +1023,24 @@ int bios_read(int fd, char *buff, size_t num_bytes) {
         switch (file->fs->type) {
             case VFS_TYPE_FS:
                 {
+                    /*
+                     * Whole blocks that are wanted now go straight to where
+                     * they're wanted, as many at a time as possible.
+                     */
+                    size_t whole = num_bytes - (num_bytes % BLOCK_DEVICE_BLOCK_SIZE);
+
+                    if ((whole > 0) && (file->position % BLOCK_DEVICE_BLOCK_SIZE == 0)) {
+                        num_read = file->fs->api.fs.read(file, buff, whole);
+                        if (num_read == NOT_OK) {
+                            return NOT_OK;
+                        }
+
+                        file->index = file->count = 0;      // nothing in the buffer
+                        file->position += num_read;
+
+                        return num_read;
+                    }
+
                     num_read = file->fs->api.fs.read(file, file->buffer, BLOCK_DEVICE_BLOCK_SIZE);
 
                     if (num_read == NOT_OK) {
@@ -1043,17 +1074,6 @@ int bios_read(int fd, char *buff, size_t num_bytes) {
     memcpy(buff, &file->buffer[file->index], num_bytes);
     file->index += num_bytes;
     file->position += num_bytes;
-
-    // Have we read past the end of file?
-    if (file->position > (off_t)file->size) {
-        // We have. Adjust num_bytes to reflect that;
-        int extra = file->position - file->size;
-
-        file->position = file->size;
-        file->ateof = YES;
-
-        num_bytes = num_bytes - extra;
-    }
 
     // printk("bios_read complete: num_read=%d, file position=%d, index=%d, count=%d, size=%d\n",
     //         num_read, file->position, file->index, file->count, file->size);

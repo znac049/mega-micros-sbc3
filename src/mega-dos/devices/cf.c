@@ -222,21 +222,29 @@ static int cf_wait_drq(void) {
     return NOT_OK;
 }
 
-// Read a sector's worth of data, 16 bits at a time
+/*
+ * Read a sector's worth of data, 16 bits at a time. (A 32-bit read would
+ * take its second half from the next register, not the data one.) Byte 0 is
+ * in the high byte, as in memory, and the buffer can be at an odd address.
+ */
 static void cf_read_data(uint8_t *buffer) {
-    for (int i = 0; i < CF_WORDS_PER_SECTOR; i++) {
-        uint16_t word = *cf_reg_data;
-
-        *buffer++ = (uint8_t)(word >> 8);
-        *buffer++ = (uint8_t)word;
+    for (int i = 0; i < CF_WORDS_PER_SECTOR / 16; i++) {
+        __asm__ volatile (
+            ".rept 16\n\t"
+            "move.w (%1),(%0)+\n\t"
+            ".endr"
+            : "+a" (buffer) : "a" (cf_reg_data) : "memory", "cc");
     }
 }
 
 // Write a sector's worth of data, 16 bits at a time
 static void cf_write_data(const uint8_t *buffer) {
-    for (int i = 0; i < CF_WORDS_PER_SECTOR; i++) {
-        *cf_reg_data = (uint16_t)((buffer[0] << 8) | buffer[1]);
-        buffer += 2;
+    for (int i = 0; i < CF_WORDS_PER_SECTOR / 16; i++) {
+        __asm__ volatile (
+            ".rept 16\n\t"
+            "move.w (%0)+,(%1)\n\t"
+            ".endr"
+            : "+a" (buffer) : "a" (cf_reg_data) : "memory", "cc");
     }
 }
 
@@ -283,6 +291,49 @@ int cf_read(uint8_t drive_num, uint32_t sector, uint8_t *buffer) {
     cf_read_data(buffer);
 
 	return OK;
+}
+
+/*
+ * Read sectors with one command for as many as the card allows, as a card
+ * can take milliseconds to start on each command. If one fails, the rest
+ * are read one at a time, so this only fails if one of them really can't be
+ * read.
+ */
+int cf_read_sectors(uint8_t drive_num, uint32_t sector, uint32_t count, uint8_t *buffer) {
+    while (count > 0) {
+        uint32_t n = (count > CF_MAX_SECTORS)?CF_MAX_SECTORS:count;
+        uint32_t done = 0;
+
+        if ((n > 1) && (_cf_wait_busy() == OK)) {
+            cf_set_lba(drive_num, sector);
+            *cf_reg_sector_count = (uint8_t)n;      // 256 is 0
+            *cf_reg_command = CF_CMD_READ_SECTORS;
+
+            while (done < n) {
+                // BSY may take up to 400nS to appear, after each sector too
+                CF_DELAY_400NS();
+                if (cf_wait_drq() == NOT_OK) {
+                    break;
+                }
+
+                cf_read_data(buffer);
+                buffer += CF_SECTOR_SIZE;
+                done++;
+            }
+        }
+
+        for (; done < n; done++) {
+            if (cf_read(drive_num, sector + done, buffer) != OK) {
+                return NOT_OK;
+            }
+            buffer += CF_SECTOR_SIZE;
+        }
+
+        sector += n;
+        count -= n;
+    }
+
+    return OK;
 }
 
 /*

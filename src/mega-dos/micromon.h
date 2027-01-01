@@ -116,6 +116,8 @@ time_t bios_time(time_t *t);
 // block_devices.c
 int bd_init(void);
 int bd_read(block_device_t *dev, uint32_t block_num, uint8_t *buff);
+int bd_read_sectors(block_device_t *dev, uint32_t sector, uint32_t count, uint8_t *buff);
+bool_t bd_reads_sectors(block_device_t *dev);
 int bd_write(block_device_t *dev, uint32_t block_num, uint8_t *buff);
 
 

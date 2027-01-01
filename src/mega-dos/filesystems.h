@@ -114,6 +114,8 @@ union vfs {
         vmp_t *(*mount)(vmp_t *mp);
         int (*unmount)(vmp_t *mp);
         int (*open)(vfile_t *pwd, const char *fname, int flags, vfile_t *cwd);
+        // From a block boundary: whole blocks, at least one, and no more than n_bytes.
+        // Returns how many bytes that was. bios_read() does the rest
         int (*read)(vfile_t *file, char *buf, size_t n_bytes);
         int (*write)(vfile_t *file, const char *buf, size_t n_bytes);
         int (*close)(vfile_t *file);

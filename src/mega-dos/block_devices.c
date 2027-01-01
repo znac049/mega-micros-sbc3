@@ -86,6 +86,19 @@ int bd_read(block_device_t *dev, uint32_t block_num, uint8_t *buff) {
     return NOT_OK;
 }
 
+// Read 512-byte sectors, all at once if the device can. Only some can: bd_reads_sectors()
+int bd_read_sectors(block_device_t *dev, uint32_t sector, uint32_t count, uint8_t *buff) {
+    if (bd_reads_sectors(dev) == YES) {
+        return dev->read_sectors(dev, sector, count, buff);
+    }
+
+    return NOT_OK;
+}
+
+bool_t bd_reads_sectors(block_device_t *dev) {
+    return ((dev != NULL) && (dev->active == YES) && (dev->read_sectors != NULL))?YES:NO;
+}
+
 int bd_write(block_device_t *dev, uint32_t block_num, uint8_t *buff) {
     if ((dev == NULL) || (dev->active == NO)) {
         errno = ENODEV;

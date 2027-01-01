@@ -98,6 +98,13 @@ int ext2_read_fs_block(vmp_t *mp, uint32_t block_num, uint8_t force_read) {
 int ext2_read_blocks(vmp_t *mp, uint32_t block_num, int num_blocks, uint8_t *buffer) {
     uint8_t *buf = buffer;
 
+    if (bd_reads_sectors(mp->dev_driver) == YES) {
+        const uint32_t per_block = BLOCK_DEVICE_BLOCK_SIZE / CF_SECTOR_SIZE;
+
+        return (bd_read_sectors(mp->dev_driver, block_num * per_block,
+                                num_blocks * per_block, buffer) == OK)?num_blocks:0;
+    }
+
     for (int i=0; i<num_blocks; i++) {
         if (ext2_read_block(mp, block_num+i, buf) != 0) {
             return i;

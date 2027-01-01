@@ -53,6 +53,8 @@ struct block_device {
     int (*finish)(void);
 
     int (*read_block)(block_device_t *dev, uint32_t block_num, uint8_t *buff);
+    // Optional - any number of 512-byte sectors at once. NULL if it can't
+    int (*read_sectors)(block_device_t *dev, uint32_t sector, uint32_t count, uint8_t *buff);
     int (*write_block)(block_device_t *dev, uint32_t block_num, uint8_t *buff);
 
     block_dev_private_t private;

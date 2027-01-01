@@ -1542,12 +1542,61 @@ static int fat_open(vfile_t *file, const char *name, int flags, vfile_t *cwd) {
     return OK;
 }
 
+/*
+ * Read from the next chunk on: as many whole chunks as fit in count and
+ * follow each other on the disk, but at least one. Returns how many bytes
+ * that was.
+ */
 static int fat_read(vfile_t *file, char *buff, size_t count) {
+    fat_fs_t *fs = FS(file->mp);
     fat_file_t *ff = FF(file);
+    uint32_t per_chunk = CHUNK / fs->bytes_per_sec;
+    uint32_t num_chunks = count / CHUNK;
 
     if (count < CHUNK) {
         errno = EINVAL;
         return NOT_OK;
+    }
+
+    if ((num_chunks > 1) && (bd_reads_sectors(file->mp->dev_driver) == YES)) {
+        uint32_t fsi = ff->next_chunk * per_chunk;
+        uint32_t want = num_chunks * per_chunk;
+        uint32_t first, sec, n;
+
+        if (file_sector(file, fsi, NO, &first) != OK) {
+            errno = EIO;
+            return NOT_OK;
+        }
+
+        // How many sectors are together? Only the start of each cluster can be elsewhere
+        n = (first == 0)?0:fs->secs_per_clus - (fsi % fs->secs_per_clus);
+        while ((n > 0) && (n < want)) {
+            if (file_sector(file, fsi + n, NO, &sec) != OK) {
+                errno = EIO;
+                return NOT_OK;
+            }
+            if (sec != first + n) {
+                break;
+            }
+            n += fs->secs_per_clus;
+        }
+        if (n > want) {
+            n = want;
+        }
+
+        num_chunks = n / per_chunk;
+        if (num_chunks > 1) {
+            uint32_t per_sec = fs->bytes_per_sec / CF_SECTOR_SIZE;
+
+            if (bd_read_sectors(file->mp->dev_driver, first * per_sec,
+                                num_chunks * per_chunk * per_sec, (uint8_t *)buff) != OK) {
+                errno = EIO;
+                return NOT_OK;
+            }
+
+            ff->next_chunk += num_chunks;
+            return num_chunks * CHUNK;
+        }
     }
 
     if (read_chunk(file, ff->next_chunk, buff) != OK) {

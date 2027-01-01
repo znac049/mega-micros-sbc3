@@ -45,22 +45,15 @@ static int cf_dev_finish(void) {
     return -1;
 }
 
+static int cf_dev_read_sectors(block_device_t *dev, uint32_t sector, uint32_t count, uint8_t *buff) {
+    return cf_read_sectors(dev->private.data.cf.drive_num,
+                           sector + dev->private.data.cf.start_sector, count, buff);
+}
+
 static int cf_dev_read_block(block_device_t *dev, uint32_t block_num, uint8_t *buff) {
-    uint32_t sector = block_num * SECTORS_PER_BLOCK;
-
-    // printk("CF_dev_read_block() block # = %d\n", block_num);
-    // printk("block %d -> sector %d\n", block_num, sector);
-
-    for (int i=0; i<SECTORS_PER_BLOCK; i++) {
-        int res = cf_read(dev->private.data.cf.drive_num, 
-                            sector + dev->private.data.cf.start_sector, buff);
-        if (res != OK) {
-            printk("Blargle - %d!\n", res);
-            return NOT_OK;
-        }
-
-        buff = &buff[CF_SECTOR_SIZE];
-        sector++;
+    if (cf_dev_read_sectors(dev, block_num * SECTORS_PER_BLOCK, SECTORS_PER_BLOCK, buff) != OK) {
+        printk("%s: couldn't read block %d\n", dev->name, block_num);
+        return NOT_OK;
     }
 
     return OK;
@@ -106,6 +99,7 @@ static block_device_t *new_dev(int drive_num) {
     dev->finish = cf_dev_finish;
 
     dev->read_block = cf_dev_read_block;
+    dev->read_sectors = cf_dev_read_sectors;
     dev->write_block = cf_dev_write_block;
 
     strcpy(dev->name, "cf");

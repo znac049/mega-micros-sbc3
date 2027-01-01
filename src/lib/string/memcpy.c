@@ -24,9 +24,37 @@ SOFTWARE.
 
 #include <string.h>
 
+/*
+ * 32 bits at a time, for as much as possible. Always forwards, as
+ * memmove() relies on, so dest can overlap src if it's below it.
+ *
+ * (The attribute stops gcc turning the last loop into a call to memcpy().)
+ */
+__attribute__((optimize("no-tree-loop-distribute-patterns")))
 void *memcpy(void *dest, const void *src, size_t n) {
     unsigned char *d = (unsigned char *)dest;
-    unsigned char *s = (unsigned char *)src;
+    const unsigned char *s = (const unsigned char *)src;
+
+    if (n >= 16) {
+        // Aligned writes are faster. The 68030 can do the reads at any address
+        while ((unsigned long)d & 3) {
+            *d++ = *s++;
+            n--;
+        }
+
+        for (size_t i = n / 32; i; i--) {
+            __asm__ volatile (
+                ".rept 8\n\t"
+                "move.l (%1)+,(%0)+\n\t"
+                ".endr"
+                : "+a" (d), "+a" (s) : : "memory", "cc");
+        }
+        n %= 32;
+
+        for (; n >= 4; n -= 4) {
+            __asm__ volatile ("move.l (%1)+,(%0)+" : "+a" (d), "+a" (s) : : "memory", "cc");
+        }
+    }
 
     for (; n; n--) {
         *d++ = *s++;

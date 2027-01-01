@@ -220,8 +220,8 @@ static int cf_wait_not_busy(void) {
 }
 
 /*
- * The monitor uses the card in 8-bit mode, which it keeps until it's reset.
- * Linux's driver reads the data register 16 bits at a time.
+ * Make sure of 16-bit transfers, which Linux's driver uses. An older Mega-DOS
+ * uses the card in 8-bit mode, which it keeps until it's reset.
  */
 static void cf_restore_16bit(void) {
     CF_DRIVE_HEAD = 0xE0;               // select the master
@@ -275,6 +275,24 @@ static void mmu_off(void) {
     __asm__ volatile ("pmove %0,%%tc" :: "m" (zero) : "memory");
     __asm__ volatile ("pmove %0,%%tt0" :: "m" (zero) : "memory");
     __asm__ volatile ("pmove %0,%%tt1" :: "m" (zero) : "memory");
+}
+
+/*
+ * The instruction cache on (and empty), which Mega-DOS usually leaves off,
+ * as loading the kernel is a lot quicker with it. Returns what the cache
+ * control register was, for set_cacr() if we don't get to start Linux.
+ */
+static uint32_t icache_on(void) {
+    uint32_t cacr;
+
+    __asm__ volatile ("movec %%cacr,%0" : "=d" (cacr));
+    __asm__ volatile ("movec %0,%%cacr" :: "d" (cacr | 0x0009) : "memory");
+
+    return cacr;
+}
+
+static void set_cacr(uint32_t cacr) {
+    __asm__ volatile ("movec %0,%%cacr" :: "d" (cacr | 0x0008) : "memory");
 }
 
 static int read_fully(int fd, uint8_t *dest, uint32_t num_bytes) {
@@ -444,7 +462,7 @@ static int usage(void) {
     return 1;
 }
 
-int main(int argc, char *argv[]) {
+static int load_and_start(int argc, char *argv[]) {
     static elf32_phdr_t ph[MAX_PHDRS];
     static char command_line[COMMAND_LINE_MAX];
     elf32_ehdr_t eh;
@@ -783,4 +801,13 @@ read_failed:
     }
     close(fd);
     return 5;
+}
+
+int main(int argc, char *argv[]) {
+    uint32_t cacr = icache_on();
+    int res = load_and_start(argc, argv);       // only comes back if it can't
+
+    set_cacr(cacr);
+
+    return res;
 }

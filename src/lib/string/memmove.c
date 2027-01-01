@@ -34,9 +34,7 @@ void *memmove(void *dest, const void *src, size_t n) {
     }
 
     if ((d < s) || (d >= s + n)) {
-        while (n--) {
-            *d++ = *s++;
-        }
+        memcpy(dest, src, n);       // which always goes forwards
     }
     else {
         // dest overlaps the end of src: copy backwards
