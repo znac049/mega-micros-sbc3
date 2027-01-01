@@ -145,11 +145,23 @@ static void ppp_status_cb(ppp_pcb *pcb, int err, void *ctx)
             } else {
                 ESP_LOGW(TAG, "couldn't map UDP port 53 to the peer");
             }
+
+            /* And SSH, to log in to the peer from the LAN: our port 22 is
+             * the peer's.
+             */
+            if (esp_netif_get_ip_info(eth_netif, &eth) == ESP_OK && eth.ip.addr != 0 &&
+                ip_portmap_add(IP_PROTO_TCP, eth.ip.addr, 22,
+                               netif_ip4_gw(nif)->addr, 22)) {
+                ESP_LOGI(TAG, "TCP port 22 mapped to the peer");
+            } else {
+                ESP_LOGW(TAG, "couldn't map TCP port 22 to the peer");
+            }
         }
         return;
     }
 
     ip_portmap_remove(IP_PROTO_UDP, 53);
+    ip_portmap_remove(IP_PROTO_TCP, 22);
     ESP_LOGW(TAG, "PPP down (err %d), will listen again", err);
     oled_status_line(L_PPP, "PPP down");
     xEventGroupSetBits(ev, EV_PPP_DOWN);
