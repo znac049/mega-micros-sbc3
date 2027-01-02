@@ -48,6 +48,21 @@ boot_trampoline::
                 movem.l (a6),d0-d1/a0-a5
                 move.l  a5,sp
 
+                ; Caches off (and cleared), then the MMU and the transparent
+                ; translation registers off, before the copy: Mega-DOS's
+                ; page tables (for the data cache) are in low RAM, which
+                ; the copy lands on, and what we start expects the MMU off.
+                ; Mega-DOS maps every address to itself, so turning the MMU
+                ; off here moves nothing, code and stack included.
+                move.l  #$0808,d2               ; clear both caches and leave
+                movec   d2,cacr                 ; them off for the kernel
+
+                clr.l   -(sp)
+                pmove   (sp),tc                 ; MMU off
+                pmove   (sp),tt0
+                pmove   (sp),tt1
+                addq.l  #4,sp
+
                 lsr.l   #2,d0                   ; bytes to longs
                 beq.s   .ramdisk
 .copy_kernel    move.l  (a0)+,(a1)+
@@ -60,9 +75,6 @@ boot_trampoline::
                 subq.l  #1,d1
                 bne.s   .copy_ramdisk
 
-.go             move.l  #$0808,d0               ; clear both caches and leave
-                movec   d0,cacr                 ; them off for the kernel
-
-                jmp     (a4)
+.go             jmp     (a4)
 
 boot_trampoline_end::

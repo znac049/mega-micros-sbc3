@@ -43,6 +43,21 @@ boot_trampoline::
 
                 move.l  a3,sp                   ; a stack clear of the copy
 
+                ; Caches off (and cleared), then the MMU and the transparent
+                ; translation registers off, before the copy: Mega-DOS's
+                ; page tables (for the data cache) are in low RAM, which
+                ; the copy lands on, and what we start expects the MMU off.
+                ; Mega-DOS maps every address to itself, so turning the MMU
+                ; off here moves nothing, code and stack included.
+                move.l  #$0808,d1               ; clear both caches and leave
+                movec   d1,cacr                 ; them off for what we start
+
+                clr.l   -(sp)
+                pmove   (sp),tc                 ; MMU off
+                pmove   (sp),tt0
+                pmove   (sp),tt1
+                addq.l  #4,sp
+
                 tst.l   d0
                 beq.s   .go
 
@@ -50,9 +65,6 @@ boot_trampoline::
                 subq.l  #1,d0                   ; forward copy is safe even
                 bne.s   .copy                   ; if they overlap
 
-.go             move.l  #$0808,d0               ; clear both caches and leave
-                movec   d0,cacr                 ; them off for what we start
-
-                jmp     (a2)
+.go             jmp     (a2)
 
 boot_trampoline_end::
